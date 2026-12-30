@@ -10,5 +10,6 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <receiver android:name=".ReplyReceiver" android:exported="false" />
+        <receiver android:name=".ReadReceiver" android:exported="false" />
     </application>
 </manifest>

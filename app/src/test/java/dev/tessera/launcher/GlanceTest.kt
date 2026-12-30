@@ -15,8 +15,8 @@ class GlanceTest {
     private val zone = ZoneId.systemDefault()
     private val now = today.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
 
-    private fun timed(date: LocalDate, hour: Int) = CalendarEvent(1, "Standup", date.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(), 0, false, "", 0)
-    private fun allDay(date: LocalDate) = CalendarEvent(1, "Holiday", date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(), 0, true, "", 0)
+    private fun timed(date: LocalDate, hour: Int) = CalendarEvent(1, "Standup", date.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(), 0, false, "")
+    private fun allDay(date: LocalDate) = CalendarEvent(1, "Holiday", date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(), 0, true, "")
     private fun label(event: CalendarEvent) = glanceEvent(event, now, today, "15:00")
 
     @Test

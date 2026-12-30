@@ -20,7 +20,6 @@ data class CalendarEvent(
     val end: Long,
     val allDay: Boolean,
     val location: String,
-    val color: Int,
 ) {
     val date: LocalDate get() = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else ZoneId.systemDefault()).toLocalDate()
     val uri: Uri get() = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id)
@@ -45,7 +44,6 @@ class CalendarRepository(private val context: Context) {
             CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.EVENT_LOCATION,
-            CalendarContract.Instances.DISPLAY_COLOR,
         )
         val events = ArrayList<CalendarEvent>()
         runCatching {
@@ -58,7 +56,6 @@ class CalendarRepository(private val context: Context) {
                         end = c.getLong(3),
                         allDay = c.getInt(4) == 1,
                         location = c.getString(5).orEmpty(),
-                        color = c.getInt(6),
                     )
                     val over = event.allDay && !Instant.ofEpochMilli(event.end).atZone(ZoneOffset.UTC).toLocalDate().isAfter(today)
                     if (!over) events += event

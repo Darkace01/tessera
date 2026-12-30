@@ -18,10 +18,15 @@ data class LauncherState(
     val focus: FocusState = FocusState(),
     val timer: TimerState = TimerState(),
     val shortcuts: List<PinnedShortcut> = emptyList(),
+    val setupSeen: Boolean = false,
+    val scores: Map<String, Int> = emptyMap(),
+    val assistant: String? = null,
+    val asked: List<String> = emptyList(),
 ) {
     val hiddenKeys: Set<String> by lazy { appPrefs.filterValues { it.hidden }.keys }
     val homeDrawers: List<Drawer> by lazy { drawers.filter { it.id != APP_BOX_ID || settings.showAppBox || it.locked } }
     val glyphs: Map<String, Glyph> by lazy { appPrefs.entries.mapNotNull { (key, prefs) -> prefs.glyph?.let { key to it } }.toMap() }
+    val marks: Map<String, Mark> by lazy { appPrefs.entries.mapNotNull { (key, prefs) -> prefs.mark?.let { key to it } }.toMap() }
     val hiddenPackages: Set<String> by lazy { hiddenKeys.mapTo(HashSet(), ::packageOf) }
     val lockedPackages: Set<String> by lazy {
         val direct = appPrefs.filterValues { it.locked }.keys
@@ -51,7 +56,14 @@ data class AppPrefs(
     val locked: Boolean = false,
     val limitMinutes: Int = 0,
     val glyph: Glyph? = null,
+    val mark: Mark? = null,
 )
+
+@Serializable
+enum class MarkStyle(val title: String) { Border("Border"), Filled("Background") }
+
+@Serializable
+data class Mark(val style: MarkStyle = MarkStyle.Border, val colour: Int? = null)
 
 @Serializable
 enum class Motion(val title: String) { Lively("Lively"), Gentle("Gentle"), Off("Off") }
@@ -67,7 +79,7 @@ enum class ThemeMode { System, Dark, Black, Calm, Light, Sun }
 
 @Serializable
 enum class ClockStyle(val title: String) {
-    Digital("Digital"), Bold("Bold"), Flip("Flip"), Words("Words"), Binary("Binary"), Progress("Day progress"), Analogue("Analogue")
+    Digital("Digital"), Bold("Bold"), Flip("Flip"), Words("Words"), Binary("Binary"), Progress("Day progress"), Analogue("Analogue"), Dots("Dots")
 }
 
 @Serializable
@@ -77,7 +89,10 @@ enum class HourFormat(val title: String) { System("System"), Twelve("12-hour"), 
 data class PinnedShortcut(val packageName: String, val id: String, val userSerial: Long, val label: String)
 
 @Serializable
-enum class IconStyle(val title: String) { Lines("Lines"), Mono("Black and white"), Grey("Grey"), Colour("Colour") }
+enum class IconStyle(val title: String) { Lines("Black and white"), Accent("Primary colour"), Grey("Grey"), Colour("Colour") }
+
+@Serializable
+enum class IconShape(val title: String, val corner: Int) { Rounded("Rounded", 28), Circle("Circle", 50), Square("Square", 8) }
 
 @Serializable
 enum class AppFont(val title: String) {
@@ -94,9 +109,13 @@ data class Place(val name: String, val latitude: Double, val longitude: Double)
 data class Settings(
     val theme: ThemeMode = ThemeMode.System,
     val accent: Int = 0,
+    val customAccent: Int? = null,
+    val backdrop: Int? = null,
     val showWallpaper: Boolean = false,
     val wallpaperDim: Float = 0.6f,
     val iconStyle: IconStyle = IconStyle.Lines,
+    val iconBackground: Boolean = false,
+    val iconShape: IconShape = IconShape.Rounded,
     val font: AppFont = AppFont.ChakraPetch,
     val motion: Motion = Motion.Lively,
     val drawerPosition: DrawerPosition = DrawerPosition.Top,
@@ -121,7 +140,10 @@ data class Settings(
     val place: Place? = null,
     val swipeDown: SwipeDownAction = SwipeDownAction.Search,
     val doubleTapToLock: Boolean = true,
-)
+) {
+    val cellWidth: Int get() = maxOf(iconSize + 28, if (showLabels) 68 else 52)
+    val dockSlot: Int get() = maxOf(iconSize + 8, 48)
+}
 
 @Serializable
 data class TaskItem(val id: String, val text: String, val done: Boolean = false)
@@ -177,8 +199,20 @@ sealed interface Card {
     data class Battery(override val id: String) : Card
 
     @Serializable
+    @SerialName("arcade")
+    data class Arcade(override val id: String) : Card
+
+    @Serializable
+    @SerialName("year")
+    data class Year(override val id: String) : Card
+
+    @Serializable
+    @SerialName("dice")
+    data class Dice(override val id: String) : Card
+
+    @Serializable
     @SerialName("note")
-    data class Note(override val id: String, val text: String = "") : Card
+    data class Note(override val id: String, val text: String = "", val items: List<TaskItem> = emptyList()) : Card
 
     @Serializable
     @SerialName("tasks")

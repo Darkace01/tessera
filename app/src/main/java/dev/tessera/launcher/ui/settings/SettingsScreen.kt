@@ -1,11 +1,7 @@
 package dev.tessera.launcher.ui.settings
 
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
-import android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-import android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,10 +27,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -56,10 +63,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -72,6 +80,7 @@ import dev.tessera.launcher.data.ClockStyle
 import dev.tessera.launcher.data.DrawerPosition
 import dev.tessera.launcher.data.DrawerSide
 import dev.tessera.launcher.data.HourFormat
+import dev.tessera.launcher.data.IconShape
 import dev.tessera.launcher.data.IconStyle
 import dev.tessera.launcher.data.LauncherJson
 import dev.tessera.launcher.data.LauncherState
@@ -89,10 +98,13 @@ import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.cards.ClockFace
+import dev.tessera.launcher.ui.motion.Unfold
 import dev.tessera.launcher.ui.theme.Accents
+import dev.tessera.launcher.ui.theme.CUSTOM_ACCENT
 import dev.tessera.launcher.ui.theme.WALLPAPER_ACCENT
 import dev.tessera.launcher.ui.theme.family
 import dev.tessera.launcher.ui.theme.isDark
+import dev.tessera.launcher.ui.tiles.Swatch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -126,7 +138,7 @@ internal fun Toggle(title: String, checked: Boolean, detail: String? = null, onC
     ActionRow(title, detail = detail, onClick = { onChange(!checked) }) { Switch(checked, onChange) }
 
 @Composable
-fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val actions = LocalActions.current
     val graph = context.graph
@@ -158,148 +170,120 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onBack: () -> Uni
     }
     val packs by produceState(emptyList<IconPackInfo>()) { value = withContext(Dispatchers.IO) { graph.icons.packs() } }
 
+    val scroll = rememberScrollState()
+    val accordion = rememberAccordion(scroll)
+    val default = remember(refresh) { actions.isDefault() }
+    val granted = remember(refresh) { Access.entries.filter { it.granted(graph) } }
+    val sample = remember(installed, state.favourites, state.hiddenKeys) {
+        (state.favourites.mapNotNull { key -> installed.firstOrNull { it.key == key } } + installed).distinct().filter { it.key !in state.hiddenKeys }.take(4)
+    }
+
     FullPane("Settings", onBack) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 32.dp)) {
-            val default = remember(refresh) { actions.isDefault() }
-            if (!default) ActionRow("Make Tessera your home app", detail = "Pressing home will open it", tint = MaterialTheme.colorScheme.primary, onClick = actions::becomeDefault)
+        Column(Modifier.verticalScroll(scroll).padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 32.dp), Arrangement.spacedBy(10.dp)) {
+            Preview(settings, sample)
+            if (!default) Banner("Make Tessera your home app", "Pressing home will open it", Icons.Rounded.Home, actions::becomeDefault)
+            else if (granted.size < Access.entries.size) Banner("Finish setting up", (Access.entries.size - granted.size).let { if (it == 1) "1 permission is off" else "$it permissions are off" }, Icons.Rounded.CheckCircle, onSetup)
 
-            Section("Look")
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { mode -> FilterChip(settings.theme == mode, { set { it.copy(theme = mode) } }, { Text(mode.name) }) }
-            }
-            AccentPicker(settings) { accent -> set { it.copy(accent = accent) } }
-            Toggle("Show wallpaper", settings.showWallpaper) { on -> set { it.copy(showWallpaper = on) } }
-            if (settings.showWallpaper) {
-                ActionRow("Choose wallpaper", onClick = { actions.open(Intent(Intent.ACTION_SET_WALLPAPER)) })
-                SliderRow("Wallpaper dimming", settings.wallpaperDim, 0f..0.9f) { dim -> set { it.copy(wallpaperDim = dim) } }
-            }
-            Text("Font", Modifier.padding(start = 14.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                AppFont.entries.forEach { font ->
-                    FilterChip(settings.font == font, { set { it.copy(font = font) } }, { Text(font.title, fontFamily = font.family) })
-                }
-            }
-            Text("Text size", Modifier.padding(start = 14.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                listOf(0.9f to "Small", 1f to "Normal", 1.15f to "Large", 1.3f to "Larger", 1.45f to "Largest").forEach { (scale, name) ->
-                    FilterChip(settings.textScale == scale, { set { it.copy(textScale = scale) } }, { Text(name) })
-                }
-            }
-            Toggle("Hide the status bar", settings.hideStatusBar, "Shows Wi-Fi and battery in its place") { on -> set { it.copy(hideStatusBar = on) } }
-            Text("Animations", Modifier.padding(start = 14.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                Motion.entries.forEach { motion -> FilterChip(settings.motion == motion, { set { it.copy(motion = motion) } }, { Text(motion.title) }) }
-            }
-            Text(
-                when (settings.motion) {
-                    Motion.Lively -> "Drawer icons move by themselves now and then."
-                    Motion.Gentle -> "Things move only when you use them."
-                    Motion.Off -> "Nothing moves."
-                },
-                Modifier.padding(horizontal = 14.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text("Icons", Modifier.padding(start = 14.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                IconStyle.entries.forEach { style -> FilterChip(settings.iconStyle == style, { set { it.copy(iconStyle = style) } }, { Text(style.title) }) }
-            }
-            Toggle("App names", settings.showLabels) { on -> set { it.copy(showLabels = on) } }
-            IconSizeRow(settings, remember(installed, state.favourites, state.hiddenKeys) { (state.favourites.mapNotNull { key -> installed.firstOrNull { it.key == key } } + installed).distinct().filter { it.key !in state.hiddenKeys }.take(4) }) { size -> set { it.copy(iconSize = size) } }
-            if (packs.isNotEmpty()) {
-                Text("Icon pack", Modifier.padding(start = 14.dp, top = 8.dp))
-                FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                    FilterChip(settings.iconPack == null, { set { it.copy(iconPack = null) } }, { Text("System") })
-                    packs.forEach { pack -> FilterChip(settings.iconPack == pack.packageName, { set { it.copy(iconPack = pack.packageName, iconStyle = IconStyle.Colour) } }, { Text(pack.label) }) }
-                }
-            }
-
-            Section("Clock")
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp)) {
-                ClockStyle.entries.forEach { style ->
-                    val chosen = settings.clockStyle == style
-                    Column(
-                        Modifier.width(180.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)
-                            .then(if (chosen) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large) else Modifier)
-                            .selectable(chosen, role = Role.RadioButton) { set { it.copy(clockStyle = style) } }.padding(12.dp),
-                        Arrangement.spacedBy(6.dp),
-                        Alignment.CenterHorizontally,
-                    ) {
-                        Box(Modifier.height(72.dp), Alignment.Center) { ClockFace(settings.copy(clockStyle = style, showSeconds = false), small = true) }
-                        Text(style.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AccordionSection(accordion, "Colours", "${settings.theme.name} theme, ${accentName(settings)}", Icons.Rounded.Palette) {
+                Label("Theme")
+                Choices(ThemeMode.entries, settings.theme, { it.name }) { mode -> set { it.copy(theme = mode) } }
+                PrimaryColour(settings) { next -> set { it.copy(accent = next.accent, customAccent = next.customAccent, backdrop = next.backdrop) } }
+                Toggle("Show wallpaper", settings.showWallpaper) { on -> set { it.copy(showWallpaper = on) } }
+                Unfold(settings.showWallpaper) {
+                    Column {
+                        ActionRow("Choose wallpaper", onClick = { actions.open(Intent(Intent.ACTION_SET_WALLPAPER)) })
+                        SliderRow("Wallpaper dimming", settings.wallpaperDim, 0f..0.9f) { dim -> set { it.copy(wallpaperDim = dim) } }
                     }
                 }
             }
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                HourFormat.entries.forEach { hours -> FilterChip(settings.hours == hours, { set { it.copy(hours = hours) } }, { Text(hours.title) }) }
-            }
-            Toggle("Show seconds", settings.showSeconds) { on -> set { it.copy(showSeconds = on) } }
 
-            Section("Drawers")
-            Text("Position", Modifier.padding(start = 14.dp, top = 4.dp), color = MaterialTheme.colorScheme.onSurface)
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                DrawerPosition.entries.forEach { position -> FilterChip(settings.drawerPosition == position, { set { it.copy(drawerPosition = position) } }, { Text(position.title) }) }
+            AccordionSection(accordion, "Icons", listOfNotNull(settings.iconStyle.title, "with backgrounds".takeIf { settings.iconBackground }, "size ${settings.iconSize}").joinToString(", "), Icons.Rounded.Apps) {
+                Label("Style")
+                Choices(IconStyle.entries, settings.iconStyle, { it.title }) { style -> set { it.copy(iconStyle = style) } }
+                Toggle("Icon backgrounds", settings.iconBackground) { on -> set { it.copy(iconBackground = on) } }
+                Unfold(settings.iconBackground) { Choices(IconShape.entries, settings.iconShape, { it.title }) { shape -> set { it.copy(iconShape = shape) } } }
+                Toggle("App names", settings.showLabels) { on -> set { it.copy(showLabels = on) } }
+                IconSizeRow(settings, sample) { size -> set { it.copy(iconSize = size) } }
+                if (packs.isNotEmpty()) {
+                    Label("Icon pack")
+                    Choices(listOf(null) + packs, packs.firstOrNull { it.packageName == settings.iconPack }, { it?.label ?: "System" }) { pack ->
+                        set { if (pack == null) it.copy(iconPack = null) else it.copy(iconPack = pack.packageName, iconStyle = IconStyle.Colour) }
+                    }
+                }
+                Hint("To make one app stand out, touch and hold it and choose Important app.")
             }
-            Text("Side", Modifier.padding(start = 14.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                DrawerSide.entries.forEach { side -> FilterChip(settings.drawerSide == side, { set { it.copy(drawerSide = side) } }, { Text(side.title) }) }
+
+            AccordionSection(accordion, "Text and motion", "${settings.font.title}, ${settings.motion.title.lowercase()} animations", Icons.Rounded.TextFields) {
+                Label("Font")
+                Choices(AppFont.entries, settings.font, { it.title }, { androidx.compose.ui.text.TextStyle(fontFamily = it.family) }) { font -> set { it.copy(font = font) } }
+                Label("Text size")
+                Choices(textSizes, textSizes.firstOrNull { it.first == settings.textScale }, { it?.second.orEmpty() }) { size -> size?.let { (scale, _) -> set { it.copy(textScale = scale) } } }
+                Label("Animations")
+                Choices(Motion.entries, settings.motion, { it.title }) { motion -> set { it.copy(motion = motion) } }
+                Hint(
+                    when (settings.motion) {
+                        Motion.Lively -> "Drawer icons move by themselves now and then."
+                        Motion.Gentle -> "Things move only when you use them."
+                        Motion.Off -> "Nothing moves."
+                    },
+                )
             }
-            Toggle("Show the app box", settings.showAppBox, "A drawer for apps that aren't in any other. They're always in All apps.") { on -> set { it.copy(showAppBox = on) } }
 
-            Section("Apps")
-            Toggle("Sort new apps into drawers", settings.autoSort, "Otherwise you'll find them in All apps") { on -> set { it.copy(autoSort = on) } }
-            ActionRow("Sort all apps again", detail = "Replaces your current drawers", onClick = { confirmSort = true })
-            Toggle("Time and weather above apps", settings.showGlance) { on -> set { it.copy(showGlance = on) } }
-            Toggle("Suggested apps", settings.showSuggestions, "What you usually open at this time of day") { on -> set { it.copy(showSuggestions = on) } }
-            Toggle("Notification counts", settings.showBadges) { on -> set { it.copy(showBadges = on) } }
-            Toggle("Time spent per drawer", settings.showUsage) { on -> set { it.copy(showUsage = on) } }
-            ActionRow("Hidden apps", detail = "${state.hiddenKeys.size} hidden", onClick = {
-                if (graph.guard.canAuthenticate()) actions.authenticate("Show hidden apps", onHidden) else onHidden()
-            })
-
-            Section("Gestures")
-            Text("Swipe up for all apps. Swipe down to close your drawers. When they're closed, swipe down opens:", Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
-            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-                SwipeDownAction.entries.forEach { action -> FilterChip(settings.swipeDown == action, { set { it.copy(swipeDown = action) } }, { Text(action.name) }) }
+            AccordionSection(accordion, "Clock and top bar", listOfNotNull("${settings.clockStyle.title} clock", "seconds".takeIf { settings.showSeconds }).joinToString(", "), Icons.Rounded.Schedule) {
+                ClockStyles(settings) { style -> set { it.copy(clockStyle = style) } }
+                Choices(HourFormat.entries, settings.hours, { it.title }) { hours -> set { it.copy(hours = hours) } }
+                Toggle("Show seconds", settings.showSeconds) { on -> set { it.copy(showSeconds = on) } }
+                Toggle("Time and weather above apps", settings.showGlance) { on -> set { it.copy(showGlance = on) } }
+                Toggle("Hide the status bar", settings.hideStatusBar, "Shows Wi-Fi and battery in its place") { on -> set { it.copy(hideStatusBar = on) } }
             }
-            Toggle("Double tap to turn off the screen", settings.doubleTapToLock) { on -> set { it.copy(doubleTapToLock = on) } }
 
-            Section("Daily screen time goal")
-            GoalChips(state)
-
-            Section("Permissions")
-            Text(
-                "Everything here is optional. What Tessera reads stays on this device, except a rough position used to get your weather.",
-                Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            PermissionRow("Notification access", "Conversations, counts and media controls", remember(refresh) { graph.hub.allowed() }) {
-                actions.open(Intent(ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            AccordionSection(accordion, "Drawers", "${settings.drawerPosition.title}, ${settings.drawerSide.title.lowercase()}", Icons.Rounded.ViewAgenda) {
+                Label("Position")
+                Choices(DrawerPosition.entries, settings.drawerPosition, { it.title }) { position -> set { it.copy(drawerPosition = position) } }
+                Label("Side")
+                Choices(DrawerSide.entries, settings.drawerSide, { it.title }) { side -> set { it.copy(drawerSide = side) } }
+                Toggle("Sort new apps into drawers", settings.autoSort, "Otherwise you'll find them in All apps") { on -> set { it.copy(autoSort = on) } }
+                Toggle("Show the app box", settings.showAppBox, "A drawer for apps that aren't in any other") { on -> set { it.copy(showAppBox = on) } }
+                Toggle("Time spent per drawer", settings.showUsage) { on -> set { it.copy(showUsage = on) } }
+                ActionRow("Sort all apps again", detail = "Replaces your current drawers", onClick = { confirmSort = true })
+                Hint("Touch and hold a drawer, then drag it to move it.")
             }
-            PermissionRow("Usage access", "Screen time and daily limits", remember(refresh) { graph.usage.allowed() }) {
-                actions.open(Intent(ACTION_USAGE_ACCESS_SETTINGS))
-            }
-            PermissionRow(
-                "Guard service",
-                "Applies locks, limits and focus when apps open from recents, links or notifications. Also needed for screen off and the notification shade. It can't read your screen.",
-                remember(refresh) { graph.guard.serviceEnabled() },
-            ) { actions.open(Intent(ACTION_ACCESSIBILITY_SETTINGS)) }
-            PermissionRow("Calendar", "Your next events", remember(refresh) { graph.calendar.allowed() }) { actions.requestPermission(Manifest.permission.READ_CALENDAR) }
-            PermissionRow("Location", "Weather where you are. Approximate only.", remember(refresh) { graph.location.allowed() }) { actions.requestPermission(Manifest.permission.ACCESS_COARSE_LOCATION) }
-            PermissionRow("Contacts", "People in search", remember(refresh) { graph.contacts.allowed() }) { actions.requestPermission(Manifest.permission.READ_CONTACTS) }
 
-            Section("Backup")
-            ActionRow("Save a backup", detail = "Drawers, cards, notes and settings, in a plain text file", onClick = { export.launch("tessera-${LocalDate.now()}.json") })
-            ActionRow("Restore a backup", onClick = {
-                val open = { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
-                if (state.lockedPackages.isNotEmpty() || state.hiddenKeys.isNotEmpty()) actions.authenticate("Restore a backup", open) else open()
-            })
-            Text(
-                "Tessera ${BuildConfig.VERSION_NAME}",
-                Modifier.padding(start = 14.dp, top = 24.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            AccordionSection(accordion, "Apps", if (state.hiddenKeys.isEmpty()) "Suggestions, notification counts, hidden apps" else "${state.hiddenKeys.size} hidden", Icons.Rounded.AutoAwesome) {
+                Toggle("Suggested apps", settings.showSuggestions, "What you usually open at this time of day") { on -> set { it.copy(showSuggestions = on) } }
+                Toggle("Notification counts", settings.showBadges) { on -> set { it.copy(showBadges = on) } }
+                ActionRow("Hidden apps", detail = "${state.hiddenKeys.size} hidden", onClick = {
+                    if (graph.guard.canAuthenticate()) actions.authenticate("Show hidden apps", onHidden) else onHidden()
+                })
+            }
+
+            AccordionSection(accordion, "Gestures", "Swipe down: ${settings.swipeDown.name.lowercase()}", Icons.Rounded.Swipe) {
+                Hint("Swipe up for all apps. Swipe down to close your drawers. When they're closed, swipe down opens:")
+                Choices(SwipeDownAction.entries, settings.swipeDown, { it.name }) { action -> set { it.copy(swipeDown = action) } }
+                Toggle("Double tap to turn off the screen", settings.doubleTapToLock) { on -> set { it.copy(doubleTapToLock = on) } }
+            }
+
+            AccordionSection(accordion, "Screen time", "Daily goal", Icons.Rounded.HourglassBottom) { GoalChips(state) }
+
+            AccordionSection(accordion, "Permissions", "${granted.size} of ${Access.entries.size} on", Icons.Rounded.Shield) {
+                Hint("Everything here is optional. What Tessera reads stays on this device, except a rough position used to get your weather.")
+                if (granted.size < Access.entries.size) ActionRow("Set up permissions", detail = "Go through everything that's off in one go", tint = MaterialTheme.colorScheme.primary, onClick = onSetup)
+                Access.entries.forEach { access ->
+                    PermissionRow(access.title, access.why, access in granted) {
+                        val opened = access.screens(context, graph).any { runCatching { context.startActivity(it) }.isSuccess }
+                        if (!opened) access.permission?.let(actions::requestPermission)
+                    }
+                }
+            }
+
+            AccordionSection(accordion, "Backup", "Save or restore your setup", Icons.Rounded.Save) {
+                ActionRow("Save a backup", detail = "Drawers, cards, notes and settings, in a plain text file", onClick = { export.launch("tessera-${LocalDate.now()}.json") })
+                ActionRow("Restore a backup", onClick = {
+                    val open = { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+                    if (state.lockedPackages.isNotEmpty() || state.hiddenKeys.isNotEmpty()) actions.authenticate("Restore a backup", open) else open()
+                })
+            }
+            Hint("Tessera ${BuildConfig.VERSION_NAME}")
         }
     }
     if (confirmSort) {
@@ -315,6 +299,62 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onBack: () -> Uni
             },
             dismissButton = { TextButton({ confirmSort = false }) { Text("Cancel") } },
         )
+    }
+}
+
+private val textSizes = listOf(0.9f to "Small", 1f to "Normal", 1.15f to "Large", 1.3f to "Larger", 1.45f to "Largest")
+
+private fun accentName(settings: Settings) = when (settings.accent) {
+    CUSTOM_ACCENT -> "your own colour"
+    WALLPAPER_ACCENT -> "wallpaper colour"
+    else -> Accents.getOrElse(settings.accent) { Accents[0] }.name.lowercase()
+}
+
+@Composable
+private fun Preview(settings: Settings, sample: List<AppEntry>) {
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large).padding(16.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        ClockFace(settings, small = true)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+            sample.forEach { AppIcon(it, settings.iconSize.coerceAtMost(64).dp, settings.iconPack, settings.iconStyle) }
+        }
+    }
+}
+
+@Composable
+private fun Banner(title: String, detail: String, icon: ImageVector, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.primary).clickable(onClick = onClick).padding(16.dp),
+        Arrangement.spacedBy(14.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = colors.onPrimary)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onPrimary)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimary)
+        }
+    }
+}
+
+@Composable
+private fun ClockStyles(settings: Settings, onPick: (ClockStyle) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp)) {
+        ClockStyle.entries.forEach { style ->
+            val chosen = settings.clockStyle == style
+            Column(
+                Modifier.width(180.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .then(if (chosen) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large) else Modifier)
+                    .selectable(chosen, role = Role.RadioButton) { onPick(style) }.padding(12.dp),
+                Arrangement.spacedBy(6.dp),
+                Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.height(72.dp), Alignment.Center) { ClockFace(settings.copy(clockStyle = style, showSeconds = false), small = true) }
+                Text(style.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -353,7 +393,7 @@ private fun IconSizeRow(settings: Settings, sample: List<AppEntry>, onChange: (I
         Text("Icon size: ${size.roundToInt()}", color = MaterialTheme.colorScheme.onSurface)
         Slider(
             size, { size = it }, Modifier.semantics { contentDescription = "Icon size" },
-            valueRange = 36f..84f, steps = 11, onValueChangeFinished = { onChange(size.roundToInt()) },
+            valueRange = 20f..84f, steps = 15, onValueChangeFinished = { onChange(size.roundToInt()) },
         )
         Row(Modifier.fillMaxWidth().height(84.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
             sample.forEach { AppIcon(it, size.roundToInt().dp, settings.iconPack, settings.iconStyle) }
@@ -362,31 +402,33 @@ private fun IconSizeRow(settings: Settings, sample: List<AppEntry>, onChange: (I
 }
 
 @Composable
-private fun AccentPicker(settings: Settings, onPick: (Int) -> Unit) {
-    val dark = isDark(settings.theme)
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-        Accents.forEachIndexed { index, accent ->
-            val chosen = settings.accent == index
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable { onPick(index) }.semantics {
-                    contentDescription = "${accent.name} accent"
-                    selected = chosen
-                },
-                Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .then(if (chosen) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier)
-                        .padding(5.dp)
-                        .background(if (dark) accent.onDark else accent.onLight, CircleShape),
-                )
+private fun PrimaryColour(settings: Settings, onChange: (Settings) -> Unit) {
+    val dark = isDark(settings.theme, settings.backdrop)
+    val primary = MaterialTheme.colorScheme.primary.toArgb()
+    val background = MaterialTheme.colorScheme.background.toArgb()
+    var picking by remember { mutableStateOf(false) }
+    var painting by remember { mutableStateOf(false) }
+    Column(Modifier.padding(horizontal = 14.dp)) {
+        Text("Primary colour", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Accents.forEachIndexed { index, accent ->
+                Swatch(if (dark) accent.onDark else accent.onLight, settings.accent == index, "${accent.name} colour") { onChange(settings.copy(accent = index)) }
             }
         }
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            FilterChip(settings.accent == WALLPAPER_ACCENT, { onPick(WALLPAPER_ACCENT) }, { Text("Auto") }, Modifier.padding(start = 4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(settings.accent == CUSTOM_ACCENT, { picking = true }, { Text("Your own colour") })
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                FilterChip(settings.accent == WALLPAPER_ACCENT, { onChange(settings.copy(accent = WALLPAPER_ACCENT)) }, { Text("From wallpaper") })
+            }
+        }
+        Text("Background colour", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(settings.backdrop == null, { onChange(settings.copy(backdrop = null)) }, { Text("From theme") })
+            FilterChip(settings.backdrop != null, { painting = true }, { Text("Your own colour") })
         }
     }
+    if (picking) ColourDialog("Primary colour", primary, { picking = false }) { onChange(settings.copy(accent = CUSTOM_ACCENT, customAccent = it)) }
+    if (painting) ColourDialog("Background colour", background, { painting = false }) { onChange(settings.copy(backdrop = it)) }
 }
 
 @Composable

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
 import android.util.Xml
@@ -20,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 
-class LoadedIcon(val bitmap: ImageBitmap, val isMask: Boolean)
+enum class IconKind { Mask, BareOnDark, BareOnLight, Full }
+
+class LoadedIcon(val bitmap: ImageBitmap, val isMask: Boolean, val badged: Boolean = false, val square: Boolean = false)
 
 data class IconPackInfo(val packageName: String, val label: String)
 
@@ -34,18 +37,22 @@ class IconLoader(private val context: Context) {
 
     val version: StateFlow<Int> = generation
 
-    fun cached(entry: AppEntry, pack: String?, size: Int, mask: Boolean): LoadedIcon? = cache.get(cacheKey(entry, pack, size, mask))
+    fun cached(entry: AppEntry, pack: String?, size: Int, kind: IconKind): LoadedIcon? = cache.get(cacheKey(entry, pack, size, kind))
 
-    suspend fun load(entry: AppEntry, packName: String?, size: Int, mask: Boolean): LoadedIcon? = withContext(dispatcher) {
-        val key = cacheKey(entry, packName, size, mask)
+    suspend fun load(entry: AppEntry, packName: String?, size: Int, kind: IconKind): LoadedIcon? = withContext(dispatcher) {
+        val key = cacheKey(entry, packName, size, kind)
         cache.get(key)?.let { return@withContext it }
         val info = context.graph.apps.activityInfo(entry) ?: return@withContext null
         val themed = packName?.let(::packFor)?.icon(entry.packageName, entry.className)
         val drawable = themed ?: runCatching { info.getIcon(context.resources.displayMetrics.densityDpi) }.getOrNull()
             ?: context.packageManager.defaultActivityIcon
-        if (mask) runCatching { IconMask.render(drawable.mutate(), size) }.getOrNull()?.let { glyph -> return@withContext LoadedIcon(glyph, true).also { cache.put(key, it) } }
+        if (drawable is AdaptiveIconDrawable && (kind == IconKind.BareOnDark || kind == IconKind.BareOnLight)) {
+            runCatching { IconMask.bare(drawable, size, kind == IconKind.BareOnDark) }.getOrNull()?.let { icon -> return@withContext icon.also { cache.put(key, it) } }
+        }
+        if (kind == IconKind.Mask) runCatching { IconMask.render(drawable.mutate(), size) }.getOrNull()?.let { glyph -> return@withContext LoadedIcon(glyph, true).also { cache.put(key, it) } }
+        if (drawable is AdaptiveIconDrawable) runCatching { IconMask.square(drawable, size) }.getOrNull()?.let { icon -> return@withContext LoadedIcon(icon, false, square = true).also { cache.put(key, it) } }
         val badged = if (entry.isWork) context.packageManager.getUserBadgedIcon(drawable, info.user) else drawable
-        runCatching { LoadedIcon(badged.render(size), false) }.getOrNull()?.also { cache.put(key, it) }
+        runCatching { LoadedIcon(badged.render(size), false, entry.isWork) }.getOrNull()?.also { cache.put(key, it) }
     }
 
     fun evict(packageName: String) {
@@ -64,7 +71,7 @@ class IconLoader(private val context: Context) {
             .sortedBy { it.label }
     }
 
-    private fun cacheKey(entry: AppEntry, pack: String?, size: Int, mask: Boolean) = "${entry.key}|$pack|$size|$mask"
+    private fun cacheKey(entry: AppEntry, pack: String?, size: Int, kind: IconKind) = "${entry.key}|$pack|$size|$kind"
 
     @Synchronized
     private fun packFor(name: String): IconPack? {

@@ -3,11 +3,15 @@ package dev.tessera.launcher
 import android.app.ActivityOptions
 import android.app.role.RoleManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,17 +42,21 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import dev.tessera.launcher.assist.Assistant
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.recordAsk
 import dev.tessera.launcher.data.recordLaunch
 import dev.tessera.launcher.guard.GuardActivity
 import dev.tessera.launcher.guard.Verdict
 import dev.tessera.launcher.ui.Actions
 import dev.tessera.launcher.ui.Hinge
 import dev.tessera.launcher.ui.Home
+import dev.tessera.launcher.ui.IconLook
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.LocalAppGlyphs
+import dev.tessera.launcher.ui.LocalIconLook
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.theme.TesseraTheme
 import dev.tessera.launcher.ui.theme.isDark
@@ -89,14 +97,12 @@ class MainActivity : FragmentActivity(), Actions {
         setContent {
             val state by graph.store.state.collectAsStateWithLifecycle()
             val current = state ?: return@setContent
-            TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale, current.settings.motion) {
-                val dark = isDark(current.settings.theme)
+            TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale, current.settings.motion, current.settings.customAccent, current.settings.backdrop) {
+                val dark = isDark(current.settings.theme, current.settings.backdrop)
                 val view = LocalView.current
                 LaunchedEffect(dark) {
-                    WindowCompat.getInsetsController(window, view).run {
-                        isAppearanceLightStatusBars = !dark
-                        isAppearanceLightNavigationBars = !dark
-                    }
+                    val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    enableEdgeToEdge(bars, bars)
                 }
                 LaunchedEffect(current.settings.hideStatusBar) {
                     WindowCompat.getInsetsController(window, view).run {
@@ -107,8 +113,9 @@ class MainActivity : FragmentActivity(), Actions {
                 val wallpaper = current.settings.showWallpaper
                 val background = MaterialTheme.colorScheme.background.toArgb()
                 LaunchedEffect(wallpaper, background) { applyWallpaper(wallpaper, background) }
+                val look = remember(current.settings, current.marks) { IconLook(current.settings.iconBackground, current.settings.iconShape, current.marks) }
                 val actions = remember { this@MainActivity as Actions }
-                CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides wallpaper, LocalAppGlyphs provides current.glyphs) { Home(current, hinge, homePresses, snackbar) }
+                CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides wallpaper, LocalAppGlyphs provides current.glyphs, LocalIconLook provides look) { Home(current, hinge, homePresses, snackbar) }
             }
         }
     }
@@ -242,6 +249,30 @@ class MainActivity : FragmentActivity(), Actions {
         lifecycleScope.launch {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(text)
+        }
+    }
+
+    override fun ask(assistant: Assistant, question: String) {
+        edit { it.recordAsk(question) }
+        guarded(assistant.packageName) {
+            if (assistant.takesText && open(graph.assistants.textIntent(assistant.packageName, question))) return@guarded
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Question", question))
+            val opened = graph.assistants.openIntent(assistant.packageName)?.let(::open) ?: showAssist(null)
+            message(if (opened) "Question copied. Paste it in ${assistant.label}." else "Couldn't open ${assistant.label}. Your question is copied.")
+        }
+    }
+
+    override fun talk(assistant: Assistant) = guarded(assistant.packageName) {
+        val assist = Intent(Intent.ACTION_ASSIST).setPackage(assistant.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (assistant.isDefault && (runCatching { startActivity(assist) }.isSuccess || showAssist(null))) return@guarded
+        val opened = graph.assistants.openIntent(assistant.packageName)?.let(::open) == true
+        if (!opened) message("Couldn't open ${assistant.label}")
+    }
+
+    private fun guarded(name: String, action: () -> Unit) {
+        lifecycleScope.launch {
+            val verdict = graph.guard.check(name)
+            if (verdict == Verdict.Allow) action() else GuardActivity.show(this@MainActivity, name, verdict, graph.apps.findByPackage(name)?.key)
         }
     }
 

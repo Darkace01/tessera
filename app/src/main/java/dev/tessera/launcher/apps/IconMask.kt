@@ -19,15 +19,71 @@ import kotlin.math.min
 
 object IconMask {
     private const val WORK_SIZE = 192
+    private const val FAINT = 40
     private const val SOLID = 128
     private const val VISIBLE = 40
     private const val SHADED_SHARE = 0.12f
+
+    fun square(icon: AdaptiveIconDrawable, size: Int): ImageBitmap {
+        val bitmap = createBitmap(size, size)
+        val canvas = Canvas(bitmap)
+        listOfNotNull(icon.background, icon.foreground).forEach {
+            it.setBounds(-size / 4, -size / 4, size + size / 4, size + size / 4)
+            it.draw(canvas)
+        }
+        bitmap.prepareToDraw()
+        return bitmap.asImageBitmap()
+    }
 
     fun render(icon: Drawable, size: Int): ImageBitmap? {
         val raw = (if (icon is AdaptiveIconDrawable) adaptive(icon) else legacy(pixels { icon.fill(it, 0) })) ?: return null
         val alpha = sharpen(raw, WORK_SIZE)
         val box = contentBox(alpha, WORK_SIZE) ?: return null
         val source = Bitmap.createBitmap(IntArray(alpha.size) { (alpha[it] shl 24) or 0xFFFFFF }, WORK_SIZE, WORK_SIZE, Bitmap.Config.ARGB_8888)
+        return fit(source, box, size)
+    }
+
+    fun bare(icon: AdaptiveIconDrawable, size: Int, dark: Boolean): LoadedIcon? {
+        val inset = WORK_SIZE / 4
+        val front = pixels { icon.foreground?.fill(it, inset) }
+        for (index in front.indices) if (front[index] ushr 24 < FAINT) front[index] = 0
+        val alpha = IntArray(front.size) { front[it] ushr 24 }
+        if (coverage(alpha) !in 0.05f..0.7f) return null
+        val back = pixels { icon.background?.fill(it, inset) }
+        val picture = when (val paint = lift(front, back, dark)) {
+            Lift.Keep -> front
+            Lift.Ink -> return render(icon, size)?.let { LoadedIcon(it, true) }
+            Lift.Tile -> return null
+            is Lift.Tint -> IntArray(front.size) { (front[it] and 0xFF000000.toInt()) or (paint.colour and 0xFFFFFF) }
+        }
+        val box = contentBox(alpha, WORK_SIZE) ?: return null
+        return LoadedIcon(fit(Bitmap.createBitmap(picture, WORK_SIZE, WORK_SIZE, Bitmap.Config.ARGB_8888), box, size), false)
+    }
+
+    sealed interface Lift {
+        data object Keep : Lift
+        data object Ink : Lift
+        data object Tile : Lift
+        data class Tint(val colour: Int) : Lift
+    }
+
+    fun lift(front: IntArray, back: IntArray, dark: Boolean): Lift {
+        val seen = front.filter { it ushr 24 >= SOLID }
+        if (seen.isEmpty()) return Lift.Tile
+        fun washed(color: Int) = spread(color) < 40
+        fun lost(color: Int) = if (dark) brightness(color) < 60 && maxOf(channel(color, 16), channel(color, 8), channel(color, 0)) < 150 else brightness(color) > 215
+        if (seen.count(::washed) > seen.size * 0.92f) {
+            val ground = back.filter { it ushr 24 >= SOLID }.takeIf { it.isNotEmpty() }?.let { dominant(it.toIntArray()) }
+            return if (ground != null && spread(ground) >= 60 && !lost(ground)) Lift.Tint(ground) else Lift.Ink
+        }
+        return if (seen.count(::lost) > seen.size * 0.3f) Lift.Tile else Lift.Keep
+    }
+
+    private fun spread(color: Int) = maxOf(channel(color, 16), channel(color, 8), channel(color, 0)) - minOf(channel(color, 16), channel(color, 8), channel(color, 0))
+
+    private fun brightness(color: Int) = (channel(color, 16) * 54 + channel(color, 8) * 183 + channel(color, 0) * 19) / 256
+
+    private fun fit(source: Bitmap, box: Box, size: Int): ImageBitmap {
         val target = createBitmap(size, size)
         val scale = size / max(box.width, box.height).toFloat()
         val width = box.width * scale

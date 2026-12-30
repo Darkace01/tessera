@@ -103,6 +103,8 @@ class NotificationHub(private val context: Context) {
                 messages = merged,
                 open = notification.contentIntent ?: previous?.open,
                 reply = replyAction(notification, sbn.key) ?: previous?.reply,
+                key = sbn.key,
+                seen = seenAction(notification),
                 unread = hasNew || previous?.unread == true,
                 group = style.isGroupConversation || !style.conversationTitle.isNullOrBlank(),
             )
@@ -110,6 +112,19 @@ class NotificationHub(private val context: Context) {
             (all + (id to next)).entries.sortedByDescending { it.value.updatedAt }.take(MAX_CONVERSATIONS).associate { it.toPair() }
         }
         return arrived
+    }
+
+    private fun seenAction(notification: Notification): PendingIntent? =
+        (0 until NotificationCompat.getActionCount(notification)).mapNotNull { NotificationCompat.getAction(notification, it) }
+            .firstOrNull { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ }?.actionIntent
+
+    fun finish(ids: List<String>) {
+        val chosen = conversationFlow.value.filterKeys(ids::contains).values
+        chosen.forEach { chat ->
+            val told = chat.seen?.let { runCatching { it.send() }.isSuccess } == true
+            if (!told) chat.key?.let { clear(listOf(it)) }
+            markRead(chat.id)
+        }
     }
 
     private fun replyAction(notification: Notification, key: String): ReplyAction? =

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -36,11 +37,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -91,7 +96,20 @@ fun ConversationsPane(state: LauncherState, focused: Boolean, contentPadding: Pa
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val open = visible.firstOrNull { it.id == openId }
 
-    Box(modifier.fillMaxSize().padding(contentPadding)) {
+    var assisting by rememberSaveable { mutableStateOf(false) }
+    val unread = visible.filter { it.unread }
+
+    Column(modifier.fillMaxSize().padding(contentPadding)) {
+        if (open == null || assisting) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+                SegmentedButton(!assisting, { assisting = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text(if (unread.isEmpty()) "Chats" else "Chats (${unread.size})") }
+                SegmentedButton(assisting, { assisting = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Assistant") }
+            }
+        }
+        if (assisting) {
+            AssistantPane(state)
+            return@Column
+        }
         val screen = when {
             open != null -> open.id
             !connected && !graph.hub.allowed() -> ACCESS
@@ -117,12 +135,10 @@ fun ConversationsPane(state: LauncherState, focused: Boolean, contentPadding: Pa
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 item(key = "title") {
-                    Text(
-                        "Conversations",
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Conversations", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+                        if (unread.isNotEmpty()) TextButton({ graph.hub.finish(unread.map { it.id }) }) { Text("Mark all as read") }
+                    }
                 }
                 if (visible.isEmpty()) {
                     item(key = "empty") {
@@ -134,7 +150,7 @@ fun ConversationsPane(state: LauncherState, focused: Boolean, contentPadding: Pa
                     }
                 }
                 items(visible, key = { it.id }) { conversation ->
-                    ConversationRow(conversation, state, { openId = conversation.id }, { graph.hub.dismiss(conversation.id) }, moving())
+                    ConversationRow(conversation, state, { openId = conversation.id }, { graph.hub.finish(listOf(conversation.id)) }, { graph.hub.dismiss(conversation.id) }, moving())
                 }
                 if (notices.isNotEmpty()) {
                     item(key = "notices") {
@@ -190,7 +206,7 @@ private fun relativeTime(time: Long): String {
 }
 
 @Composable
-private fun ConversationRow(conversation: Conversation, state: LauncherState, onOpen: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
+private fun ConversationRow(conversation: Conversation, state: LauncherState, onOpen: () -> Unit, onRead: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
     val app = LocalContext.current.graph.apps.findByPackage(conversation.packageName)
     val last = conversation.messages.last()
     Row(
@@ -224,6 +240,7 @@ private fun ConversationRow(conversation: Conversation, state: LauncherState, on
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (conversation.unread) IconButton(onRead) { Icon(Icons.Rounded.DoneAll, "Mark ${conversation.title} as read", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) }
         IconButton(onDismiss) { Icon(Icons.Rounded.Close, "Remove ${conversation.title}", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

@@ -25,16 +25,17 @@ Releases up to 0.10.0 use the official app ID, so uninstall them before installi
 
 Search, the dock and the menu sit at the bottom of the apps. Cards and conversations are a swipe away.
 Swipe up for every app from A to Z, as a list or a grid. Swipe down to close the open drawers.
-Touch and hold a dock app to edit the dock in place.
+Touch and hold an app, a drawer or a card, then drag it to move it. Touch and hold a dock app to edit the dock in place.
 
 ## Features
 
 - Drawers that sort themselves, each with an animated icon and colour you can change, placed at the top, centre or bottom and to the left, centre or right
-- App suggestions, search with sums and unit conversion
-- Cards: seven clock styles, weather, calendar, media, tasks, notes, habits, breathing, battery, work timer, quick controls, pinned shortcuts, screen time, widgets
-- Chats with replies and other notifications in one list
+- App suggestions, search with sums, unit conversion, timers and alarms
+- Cards: eight clock styles, weather, calendar, media, tasks, notes with to-dos, habits, breathing, battery, work timer, quick controls, pinned shortcuts, screen time, year in dots, dice, widgets
+- Chats with replies and mark as read, other notifications, and a tab that hands questions to the phone's assistant
+- Dot-style games: ping pong, snake, bricks, blocks and invaders
 - Focus now or on a schedule, with an optional auto-reply; daily limits, a screen time goal, app lock and hidden apps
-- Six themes, icon styles and packs, your own icon for any app, fonts, text and icon size
+- Six themes, your own primary and background colour, icon styles, shapes and packs, highlighted important apps, your own icon for any app, fonts, text and icon size
 - Animations: lively, gentle or off
 
 Weather uses the approximate location of the phone, rounded to about 1 km, and sends it to Open-Meteo.

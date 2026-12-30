@@ -204,12 +204,10 @@ class LayoutOpsTest {
     }
 
     @Test
-    fun dockAppsCanBeReorderedWithinBounds() {
+    fun dockAppsCanBeReordered() {
         val state = base.addFavourite(chat.key).addFavourite(bank.key).addFavourite(odd.key)
-        assertEquals(listOf(bank.key, chat.key, odd.key), state.shiftFavourite(bank.key, -1).favourites)
-        assertSame(state, state.shiftFavourite(chat.key, -1))
-        assertSame(state, state.shiftFavourite(odd.key, 1))
-        assertSame(state, state.shiftFavourite("missing", 1))
+        assertEquals(listOf(bank.key, chat.key, odd.key), state.orderFavourites(listOf(bank.key, chat.key, odd.key)).favourites)
+        assertEquals(listOf(odd.key, chat.key, bank.key), state.orderFavourites(listOf(odd.key, "missing")).favourites)
     }
 
     @Test

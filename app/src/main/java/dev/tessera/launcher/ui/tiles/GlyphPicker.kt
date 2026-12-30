@@ -5,8 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,19 +67,23 @@ fun GlyphPicker(chosen: Glyph?, automatic: String, tint: Color, onPick: (Glyph?)
 
 @Composable
 fun ColourPicker(chosen: Int?, onPick: (Int?) -> Unit) {
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-        FilterChip(chosen == null, { onPick(null) }, { Text("Theme") }, Modifier.padding(horizontal = 6.dp))
-        Accents.forEachIndexed { index, accent ->
-            val on = chosen == index
-            Box(
-                Modifier.size(42.dp).clip(CircleShape).selectable(on, role = Role.RadioButton) { onPick(index) }.semantics { contentDescription = "${accent.name} colour" },
-                Alignment.Center,
-            ) {
-                Box(
-                    Modifier.size(30.dp).then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                        .padding(5.dp).background(accentColour(index) ?: Color.Transparent, CircleShape),
-                )
-            }
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+        FilterChip(chosen == null, { onPick(null) }, { Text("Same as primary colour") })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Accents.forEachIndexed { index, accent -> Swatch(accentColour(index) ?: Color.Transparent, chosen == index, "${accent.name} colour") { onPick(index) } }
         }
+    }
+}
+
+@Composable
+fun Swatch(colour: Color, chosen: Boolean, label: String, onPick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).selectable(chosen, role = Role.RadioButton, onClick = onPick).semantics { contentDescription = label },
+        Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(36.dp).then(if (chosen) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                .padding(5.dp).background(colour, CircleShape),
+        )
     }
 }

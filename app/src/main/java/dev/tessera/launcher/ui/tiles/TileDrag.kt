@@ -48,9 +48,11 @@ class TileDragState(private val grid: LazyGridState) {
     lateinit var onDrop: (TileRef, TileRef) -> Unit
     lateinit var onHold: (TileRef) -> Unit
     lateinit var onArm: (TileRef) -> Unit
+    lateinit var onPass: (String, String) -> Unit
+    lateinit var onSettle: () -> Unit
 
     fun hold(ref: TileRef) {
-        if (pointerDown && ref.key != null) {
+        if (pointerDown) {
             armed = ref
             onArm(ref)
         } else {
@@ -65,7 +67,11 @@ class TileDragState(private val grid: LazyGridState) {
     }
 
     fun retarget() {
-        if (dragging == null) return
+        val held = dragging ?: return
+        if (held.key == null) {
+            hit(position)?.let { TileRef.parse(it.key) }?.takeIf { it.section != held.section }?.let { onPass(held.section, it.section) }
+            return
+        }
         target = dockHit(position) ?: hit(position)?.let { TileRef.parse(it.key) }
     }
 
@@ -75,10 +81,11 @@ class TileDragState(private val grid: LazyGridState) {
         val moved = dragging != null
         reset()
         if (source == null) return
-        if (!moved) onHold(source) else if (destination != null && destination != source) onDrop(source, destination)
+        if (!moved) onHold(source) else if (source.key != null && destination != null && destination != source) onDrop(source, destination)
     }
 
     internal fun reset() {
+        if (dragging?.key == null && dragging != null) onSettle()
         armed = null
         dragging = null
         target = null

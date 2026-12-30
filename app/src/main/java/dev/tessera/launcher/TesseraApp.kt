@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import dev.tessera.launcher.apps.AppRepository
 import dev.tessera.launcher.apps.IconLoader
+import dev.tessera.launcher.assist.Assistants
 import dev.tessera.launcher.calendar.CalendarRepository
 import dev.tessera.launcher.data.PinnedShortcut
 import dev.tessera.launcher.data.StateStore
@@ -59,6 +60,7 @@ class Graph(private val app: Application) {
     val autoReply = AutoReply(app, store, hub, scope)
     val alerts = Alerts(app)
     val notes = NoteFields()
+    val assistants = Assistants(app)
     val guard = Guard(app, store, usage)
     val widgets by lazy { WidgetController(app) }
     val media by lazy { MediaRepository(app, hub) }

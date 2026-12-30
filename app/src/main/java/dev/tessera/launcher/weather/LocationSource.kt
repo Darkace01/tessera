@@ -9,6 +9,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import dev.tessera.launcher.data.Place
@@ -53,6 +54,8 @@ class LocationSource(private val context: Context) {
         try {
             LocationManagerCompat.getCurrentLocation(manager, provider, signal, Runnable::run) { if (continuation.isActive) continuation.resume(it) }
         } catch (e: SecurityException) {
+            if (continuation.isActive) continuation.resume(null)
+        } catch (e: OperationCanceledException) {
             if (continuation.isActive) continuation.resume(null)
         }
     }

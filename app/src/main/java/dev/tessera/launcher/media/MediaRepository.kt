@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import android.os.SystemClock
 
 class MediaButton(val label: String, val icon: ImageBitmap, val onClick: () -> Unit)
 
@@ -33,7 +34,14 @@ data class NowPlaying(
     val buttons: List<MediaButton>,
     val controls: MediaController.TransportControls,
     val controller: MediaController,
-)
+    val length: Long,
+) {
+    fun position(): Long {
+        val state = controller.playbackState ?: return 0
+        val moved = if (state.state == PlaybackState.STATE_PLAYING) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0
+        return (state.position + moved).coerceAtLeast(0)
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MediaRepository(private val context: Context, hub: NotificationHub) {
@@ -105,11 +113,12 @@ class MediaRepository(private val context: Context, hub: NotificationHub) {
             packageName = packageName,
             title = title,
             artist = data.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: data.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE).orEmpty(),
-            art = data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data.getBitmap(MediaMetadata.METADATA_KEY_ART),
+            art = data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: data.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON),
             playing = playbackState?.state == PlaybackState.STATE_PLAYING,
             buttons = buttons(),
             controls = transportControls,
             controller = this,
+            length = data.getLong(MediaMetadata.METADATA_KEY_DURATION),
         )
     }
 }

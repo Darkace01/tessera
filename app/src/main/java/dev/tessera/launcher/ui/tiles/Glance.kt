@@ -77,7 +77,7 @@ fun Glance(settings: Settings, onSettings: () -> Unit, onClick: () -> Unit) {
 fun SuggestedRow(apps: List<AppEntry>, state: LauncherState, badges: Map<String, Int>, onAppMenu: (AppEntry) -> Unit) {
     val actions = LocalActions.current
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        val columns = (maxWidth / (state.settings.iconSize + 28).dp).toInt().coerceAtLeast(1)
+        val columns = (maxWidth / state.settings.cellWidth.dp).toInt().coerceAtLeast(1)
         Row(Modifier.fillMaxWidth()) {
             repeat(columns) { index ->
                 val app = apps.getOrNull(index)

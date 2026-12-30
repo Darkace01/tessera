@@ -65,6 +65,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.PointMode
 
 private val ones = listOf(
     "twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
@@ -81,6 +82,16 @@ fun timeInWords(hour: Int, minute: Int): String {
         else -> "${tens[minute / 10]} ${ones[minute % 10]}"
     }
     return "${ones[hour % 12]} $minutes"
+}
+
+private val dotFont = listOf(
+    ".###.#...##...##...##...##...#.###.", "..#...##....#....#....#....#...###.", ".###.#...#....#...#...#...#...#####", ".###.#...#....#..##.....##...#.###.",
+    "...#...##..#.#.#..#.#####...#....#.", "######....####.....#....##...#.###.", ".###.#....#....####.#...##...#.###.", "#####....#...#...#...#....#....#...",
+    ".###.#...##...#.###.#...##...#.###.", ".###.#...##...#.####....#....#.###.",
+).map { it.chunked(5) }
+
+fun dotLines(text: String): List<String> = (0 until 7).map { row ->
+    text.map { if (it == ':') (if (row == 2 || row == 4) "#" else ".") else dotFont[it - '0'][row] }.joinToString(".")
 }
 
 @Composable
@@ -118,7 +129,7 @@ fun ClockFace(settings: Settings, small: Boolean, modifier: Modifier = Modifier)
     }
     val ink = MaterialTheme.colorScheme.onBackground
     val accent = MaterialTheme.colorScheme.primary
-    val fits = settings.clockStyle == ClockStyle.Digital || settings.clockStyle == ClockStyle.Bold || settings.clockStyle == ClockStyle.Flip
+    val fits = settings.clockStyle == ClockStyle.Digital || settings.clockStyle == ClockStyle.Bold || settings.clockStyle == ClockStyle.Flip || settings.clockStyle == ClockStyle.Dots
     Box(modifier.then(if (fits) Modifier.shrinkToFit() else Modifier).clearAndSetSemantics { contentDescription = spoken }) {
         when (settings.clockStyle) {
             ClockStyle.Digital, ClockStyle.Bold -> {
@@ -143,6 +154,19 @@ fun ClockFace(settings: Settings, small: Boolean, modifier: Modifier = Modifier)
                 FlipCard("%02d".format(time.minute), small)
                 if (settings.showSeconds) FlipCard("%02d".format(time.second), small)
                 if (!full) Text(if (time.hour < 12) "AM" else "PM", color = ink, style = MaterialTheme.typography.labelMedium)
+            }
+            ClockStyle.Dots -> {
+                val hour = if (full) time.hour else (time.hour + 11) % 12 + 1
+                val text = (if (full) "%02d:%02d" else "%d:%02d").format(hour, time.minute) + if (settings.showSeconds) ":%02d".format(time.second) else ""
+                val lines = remember(text) { dotLines(text) }
+                val cell = if (small) 4.5.dp else 9.dp
+                Canvas(Modifier.size(cell * lines[0].length, cell * lines.size)) {
+                    val step = cell.toPx()
+                    val spots = lines.flatMapIndexed { y, line -> line.mapIndexed { x, mark -> (mark == '#') to Offset((x + 0.5f) * step, (y + 0.5f) * step) } }
+                    val (lit, dark) = spots.partition { it.first }
+                    drawPoints(dark.map { it.second }, PointMode.Points, ink.copy(alpha = 0.1f), step * 0.78f, StrokeCap.Round)
+                    drawPoints(lit.map { it.second }, PointMode.Points, accent, step * 0.78f, StrokeCap.Round)
+                }
             }
             ClockStyle.Words -> Text(
                 timeInWords(time.hour, time.minute),

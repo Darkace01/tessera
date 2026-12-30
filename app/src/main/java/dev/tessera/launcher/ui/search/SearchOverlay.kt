@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,8 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
@@ -34,7 +37,9 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shop
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,10 +58,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import dev.tessera.launcher.assist.pick
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.launchScore
 import dev.tessera.launcher.data.suggestions
+import dev.tessera.launcher.games.GameKind
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.search.AppMatcher
 import dev.tessera.launcher.search.Calculator
@@ -100,7 +107,7 @@ fun rankApps(query: String, apps: Collection<AppEntry>, state: LauncherState, ho
         .toList()
 
 @Composable
-fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused: Boolean, badges: Map<String, Int>, onAppMenu: (AppEntry) -> Unit, onClose: () -> Unit) {
+fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused: Boolean, badges: Map<String, Int>, onAppMenu: (AppEntry) -> Unit, onGames: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val actions = LocalActions.current
     val graph = context.graph
@@ -122,6 +129,8 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
         actions.message("Copied $value")
     }
 
+    val helper = remember(state.assistant) { graph.assistants.installed().pick(state.assistant) }
+
     val hits = buildList {
         if (trimmed.isEmpty()) return@buildList
         Calculator.evaluate(trimmed)?.let { result ->
@@ -130,6 +139,19 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
         }
         UnitConverter.convert(trimmed)?.let { result ->
             add(Hit("unit", result.to, "${result.from}, tap to copy", Icons.Rounded.SwapHoriz) { copy(result.to) })
+        }
+        parseTimer(trimmed)?.let { seconds ->
+            add(Hit("timer", "Start a timer", spellTimer(seconds), Icons.Rounded.Timer) {
+                if (actions.open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, true))) {
+                    onClose()
+                    actions.message("Timer started for ${spellTimer(seconds)}")
+                }
+            })
+        }
+        parseAlarm(trimmed)?.let { time ->
+            add(Hit("alarm", "Set an alarm", time.toString(), Icons.Rounded.Alarm) {
+                actions.open(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, time.hour).putExtra(AlarmClock.EXTRA_MINUTES, time.minute))
+            })
         }
         apps.forEach { app -> add(Hit("app:${app.key}", app.label, if (app.isWork) "Work" else null, null, app) { actions.launch(app) }) }
         contacts.forEach { contact ->
@@ -143,6 +165,10 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
             }
         }
         if (!focused) {
+            if (trimmed.length >= 3 && (GameKind.entries.any { it.title.startsWith(trimmed, true) } || "games".startsWith(trimmed, true) || "arcade".startsWith(trimmed, true))) {
+                add(Hit("games", "Games", "Ping pong, snake and more", Icons.Rounded.SportsEsports, run = onGames))
+            }
+            helper?.let { add(Hit("ask", "Ask ${it.label}", trimmed, Icons.Rounded.AutoAwesome) { actions.ask(it, trimmed) }) }
             add(Hit("web", "Search the web", trimmed, Icons.Rounded.Search) {
                 val opened = actions.open(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, trimmed))
                 if (!opened) actions.open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(trimmed))))
@@ -191,7 +217,7 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
             OutlinedTextField(
                 query,
                 Modifier.fillMaxWidth().padding(vertical = 10.dp).focusRequester(focus),
-                placeholder = { Text("Apps, contacts, sums, 5 km to mi") },
+                placeholder = { Text("Apps, contacts, sums, timer 5") },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 inputTransformation = InputTransformation.maxLength(200),
                 shape = MaterialTheme.shapes.extraLarge,

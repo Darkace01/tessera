@@ -19,8 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
@@ -28,11 +26,11 @@ import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -59,12 +57,13 @@ import dev.tessera.launcher.apps.render
 import dev.tessera.launcher.data.APP_BOX_ID
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.Mark
+import dev.tessera.launcher.data.MarkStyle
 import dev.tessera.launcher.data.PinnedShortcut
 import dev.tessera.launcher.data.addFavourite
 import dev.tessera.launcher.data.deleteDrawer
 import dev.tessera.launcher.data.moveApp
 import dev.tessera.launcher.data.removeFavourite
-import dev.tessera.launcher.data.shiftDrawer
 import dev.tessera.launcher.data.shownGlyph
 import dev.tessera.launcher.data.sortDrawerByName
 import dev.tessera.launcher.data.sortDrawerByUse
@@ -102,6 +101,7 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
     var limiting by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var drawing by remember { mutableStateOf(false) }
+    var marking by remember { mutableStateOf(false) }
 
     val shortcuts by produceState(emptyList<ShortcutRow>(), app.key) {
         value = withContext(Dispatchers.IO) { graph.apps.shortcuts(app).map { ShortcutRow(it, graph.apps.shortcutIcon(it)?.render(72)) } }
@@ -153,6 +153,19 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
                 onClick = closing { actions.edit { if (favourite) it.removeFavourite(app.key) else it.addFavourite(app.key) } },
             )
             if (favourite) ActionRow("Edit dock", Icons.Rounded.Edit, onClick = closing(onEditDock))
+            val mark = prefs?.mark
+            ActionRow("Important app", Icons.Rounded.PriorityHigh, mark?.style?.title ?: "Off", onClick = { marking = !marking })
+            Unfold(marking) {
+                Column {
+                    fun set(next: Mark?) = actions.edit { s -> s.updateApp(app.key) { it.copy(mark = next) } }
+                    Text("Make this app stand out.", Modifier.padding(horizontal = 14.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
+                        FilterChip(mark == null, { set(null) }, { Text("Off") })
+                        MarkStyle.entries.forEach { style -> FilterChip(mark?.style == style, { set(Mark(style, mark?.colour)) }, { Text(style.title) }) }
+                    }
+                    if (mark != null) ColourPicker(mark.colour) { set(mark.copy(colour = it)) }
+                }
+            }
             ActionRow("Move to drawer", Icons.Rounded.Folder, onClick = { moving = !moving })
             Unfold(moving) {
                 FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
@@ -274,10 +287,9 @@ fun WeekChart(week: List<DayUsage>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun DrawerSheet(id: String, state: LauncherState, onReorder: () -> Unit, onDismiss: () -> Unit) {
+fun DrawerSheet(id: String, state: LauncherState, onDismiss: () -> Unit) {
     val actions = LocalActions.current
     val drawer = state.drawers.firstOrNull { it.id == id } ?: return onDismiss()
-    val index = state.homeDrawers.indexOf(drawer)
     val installed by LocalContext.current.graph.apps.installed.collectAsStateWithLifecycle()
     var renaming by remember { mutableStateOf(false) }
     var drawing by remember { mutableStateOf(false) }
@@ -297,12 +309,6 @@ fun DrawerSheet(id: String, state: LauncherState, onReorder: () -> Unit, onDismi
                 }
             }
             ActionRow("Rename", Icons.Rounded.Edit, onClick = { renaming = true })
-            if (index > 0) ActionRow("Move up", Icons.Rounded.ArrowUpward, onClick = { actions.edit { it.shiftDrawer(id, -1) } })
-            if (index < state.homeDrawers.lastIndex) ActionRow("Move down", Icons.Rounded.ArrowDownward, onClick = { actions.edit { it.shiftDrawer(id, 1) } })
-            if (state.homeDrawers.size > 1) ActionRow("Reorder drawers", Icons.Rounded.SwapVert, onClick = {
-                onReorder()
-                onDismiss()
-            })
             if (drawer.apps.size > 1) {
                 ActionRow("Sort by name", Icons.Rounded.SortByAlpha, onClick = {
                     actions.edit { it.sortDrawerByName(id, installed) }

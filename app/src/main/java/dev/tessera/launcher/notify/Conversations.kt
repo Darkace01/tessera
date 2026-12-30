@@ -15,6 +15,8 @@ data class Conversation(
     val open: PendingIntent? = null,
     val reply: ReplyAction? = null,
     val unread: Boolean = false,
+    val key: String? = null,
+    val seen: PendingIntent? = null,
     val group: Boolean = false,
 ) {
     val updatedAt get() = messages.lastOrNull()?.time ?: 0

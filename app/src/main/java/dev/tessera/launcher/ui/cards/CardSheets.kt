@@ -58,6 +58,9 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.SportsEsports
 
 private class ProviderRow(val info: AppWidgetProviderInfo, val app: String, val label: String)
 
@@ -81,11 +84,14 @@ fun AddCardSheet(state: LauncherState, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         LazyColumn(Modifier.padding(horizontal = 12.dp)) {
             item { Text("Add card", Modifier.padding(horizontal = 14.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge) }
-            item { ActionRow("Note", Icons.AutoMirrored.Rounded.StickyNote2, onClick = { add { Card.Note(it) } }) }
+            item { ActionRow("Note", Icons.AutoMirrored.Rounded.StickyNote2, "Text and to-dos", onClick = { add { Card.Note(it) } }) }
             item { ActionRow("Tasks", Icons.Rounded.CheckBox, onClick = { add { Card.Tasks(it) } }) }
             item { ActionRow("Habits", Icons.Rounded.EventRepeat, "Tick off days and keep a streak", onClick = { add { Card.Habits(it) } }) }
             if (state.cards.none { it is Card.Breathe }) item { ActionRow("Breathe", Icons.Rounded.SelfImprovement, "A short breathing exercise", onClick = { add { Card.Breathe(it) } }) }
             if (state.cards.none { it is Card.Battery }) item { ActionRow("Battery", Icons.Rounded.BatteryChargingFull, onClick = { add { Card.Battery(it) } }) }
+            if (state.cards.none { it is Card.Arcade }) item { ActionRow("Arcade", Icons.Rounded.SportsEsports, "Ping pong and retro games in dots", onClick = { add { Card.Arcade(it) } }) }
+            if (state.cards.none { it is Card.Year }) item { ActionRow("Year in dots", Icons.Rounded.Grain, "One dot for every day", onClick = { add { Card.Year(it) } }) }
+            if (state.cards.none { it is Card.Dice }) item { ActionRow("Dice and coin", Icons.Rounded.Casino, onClick = { add { Card.Dice(it) } }) }
             item { ActionRow("Countdown", Icons.Rounded.Event, onClick = { countdown = true }) }
             if (state.cards.none { it is Card.Clock }) item { ActionRow("Clock", Icons.Rounded.Schedule, onClick = { add { Card.Clock(it) } }) }
             if (state.cards.none { it is Card.Weather }) item { ActionRow("Weather", Icons.Rounded.Cloud, onClick = { add { Card.Weather(it) } }) }

@@ -1,5 +1,5 @@
-• Animated icons and colours for your drawers, and your own icon for any app
-• Animations across the app: lively, gentle or off
-• Swipe down to close all drawers, swipe up for every app
-• Place drawers at the top, centre or bottom, left, centre or right
-• New cards: habits, breathing and battery, plus hourly weather
+• Clean icons without backgrounds, smaller sizes, and highlights for important apps
+• Your own primary and background colour, and redesigned settings
+• Drag drawers, cards and dock apps to rearrange them
+• Mark chats as read, and ask your phone's assistant from its own tab
+• Bigger album art, to-dos in notes, a dot clock and five dot games

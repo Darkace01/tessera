@@ -79,38 +79,35 @@ import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.SwipeDownAction
 import dev.tessera.launcher.data.addDrawer
-import dev.tessera.launcher.data.orderCards
-import dev.tessera.launcher.data.orderDrawers
-import dev.tessera.launcher.data.shownGlyph
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.guard.GuardService
 import dev.tessera.launcher.ui.cards.CardsPane
 import dev.tessera.launcher.ui.cards.NoteScreen
 import dev.tessera.launcher.ui.cards.rememberMinute
-import dev.tessera.launcher.ui.cards.title
 import dev.tessera.launcher.ui.conversations.ConversationsPane
-import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.games.GamesScreen
 import dev.tessera.launcher.ui.motion.LocalPaneActive
 import dev.tessera.launcher.ui.motion.appear
 import dev.tessera.launcher.ui.motion.lively
 import dev.tessera.launcher.ui.search.SearchOverlay
 import dev.tessera.launcher.ui.settings.FocusScreen
 import dev.tessera.launcher.ui.settings.HiddenAppsScreen
-import dev.tessera.launcher.ui.settings.ReorderScreen
 import dev.tessera.launcher.ui.settings.SettingsScreen
+import dev.tessera.launcher.ui.settings.SetupScreen
 import dev.tessera.launcher.ui.settings.UsageScreen
+import dev.tessera.launcher.ui.settings.missingAccess
 import dev.tessera.launcher.ui.tiles.AllApps
 import dev.tessera.launcher.ui.tiles.AppSheet
 import dev.tessera.launcher.ui.tiles.DockEditor
 import dev.tessera.launcher.ui.tiles.DrawerSheet
 import dev.tessera.launcher.ui.tiles.TilesPane
 import dev.tessera.launcher.ui.tiles.tilesModel
-import dev.tessera.launcher.ui.tiles.tint
 import kotlin.math.abs
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import dev.tessera.launcher.games.GameKind
 
 @Composable
 fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar: SnackbarHostState) {
@@ -166,6 +163,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
             return@BackHandler
         }
         if (overlay != Overlay.None) {
+            if (overlay == Overlay.Setup) actions.edit { it.copy(setupSeen = true) }
             overlay = if (overlay == Overlay.Hidden) Overlay.Settings else Overlay.None
             return@BackHandler
         }
@@ -176,6 +174,10 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
     LifecycleResumeEffect(Unit) {
         resumed = true
         onPauseOrDispose { resumed = false }
+    }
+    LaunchedEffect(resumed, state.onboarded, state.setupSeen) {
+        if (!resumed || !state.onboarded || state.setupSeen || !actions.isDefault()) return@LaunchedEffect
+        if (missingAccess(graph).isEmpty()) actions.edit { it.copy(setupSeen = true) } else overlay = Overlay.Setup
     }
     val still = state.settings.motion == Motion.Off
     val depth by animateFloatAsState(if (overlay == Overlay.None || still) 1f else 0.94f, lively(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "depth")
@@ -219,6 +221,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                     }
                 },
                 onAppMenu = { menuFor = it.key },
+                onGames = { overlay = Overlay.Games },
                 onDrawerMenu = { drawerMenu = it.id },
                 onNewDrawer = { naming = true },
                 onAllApps = { overlay = Overlay.All },
@@ -278,7 +281,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
         if (state.settings.hideStatusBar && LocalWindowInfo.current.isWindowFocused) StatusStrip(strip)
 
         AnimatedVisibility(overlay == Overlay.Search, enter = rising(12), exit = sinking(12)) {
-            SearchOverlay(state, model.entries, focused, badges, { menuFor = it.key }) { overlay = Overlay.None }
+            SearchOverlay(state, model.entries, focused, badges, { menuFor = it.key }, { overlay = Overlay.Games }) { overlay = Overlay.None }
         }
         AnimatedVisibility(overlay == Overlay.All, enter = rising(2), exit = sinking(2)) {
             AllApps(state, model, badges, { menuFor = it.key }, { overlay = Overlay.Search }) { overlay = Overlay.None }
@@ -296,7 +299,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                 },
                 label = "screens",
             ) { screen -> when (screen) {
-                Overlay.Settings -> SettingsScreen(state, { overlay = Overlay.Hidden }) { overlay = Overlay.None }
+                Overlay.Settings -> SettingsScreen(state, { overlay = Overlay.Hidden }, { overlay = Overlay.Setup }) { overlay = Overlay.None }
                 Overlay.Focus -> FocusScreen(state, installed) { overlay = Overlay.None }
                 Overlay.Dock -> DockEditor(state, model) { overlay = Overlay.None }
                 Overlay.Usage -> UsageScreen(state) { overlay = Overlay.None }
@@ -304,10 +307,14 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                     val shownNote = remember { openNote }
                     state.cards.firstOrNull { it.id == shownNote }?.let { card -> if (card is Card.Note) NoteScreen(card) { overlay = Overlay.None } }
                 }
-                Overlay.Drawers -> ReorderScreen("Drawer order", remember(state.homeDrawers) { state.homeDrawers.map { it.id to it.name } }, { ids -> actions.edit { it.orderDrawers(ids) } }, { id ->
-                    state.homeDrawers.firstOrNull { it.id == id }?.let { GlyphIcon(it.shownGlyph, 26.dp, it.tint(), Modifier.padding(start = 16.dp)) }
-                }) { overlay = Overlay.None }
-                Overlay.Cards -> ReorderScreen("Card order", remember(state.cards) { state.cards.map { it.id to it.title } }, { ids -> actions.edit { it.orderCards(ids) } }) { overlay = Overlay.None }
+                Overlay.Setup -> SetupScreen {
+                    actions.edit { it.copy(setupSeen = true) }
+                    overlay = Overlay.None
+                }
+                Overlay.Games -> {
+                    val chosen = remember { GameKind.entries.firstOrNull { it.name == openNote } }
+                    GamesScreen(state, chosen) { overlay = Overlay.None }
+                }
                 Overlay.Hidden -> HiddenAppsScreen(state, installed) { overlay = Overlay.Settings }
                 else -> Unit
             } }
@@ -320,7 +327,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
         overlay = Overlay.None
         dockEditing = true
     }) { menuFor = null } } }
-    drawerMenu?.let { id -> DrawerSheet(id, state, { overlay = Overlay.Drawers }) { drawerMenu = null } }
+    drawerMenu?.let { id -> DrawerSheet(id, state) { drawerMenu = null } }
     if (naming) {
         TextPrompt("New drawer", "", "Create", onDismiss = { naming = false }) { name ->
             actions.edit { it.addDrawer(name) }
@@ -359,13 +366,13 @@ private fun Welcome() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "Touch and hold any app or drawer to change it. No ads, no account, no tracking.",
+                "Touch and hold any app or drawer to change it, or drag it to a new place. No ads, no account, no tracking.",
                 Modifier.appear(750),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button({
                 done()
-                actions.becomeDefault()
+                if (!actions.isDefault()) actions.becomeDefault()
             }, Modifier.appear(850).fillMaxWidth()) { Text("Make it my home app") }
             TextButton(done, Modifier.appear(900).fillMaxWidth()) { Text("Look around first") }
         }

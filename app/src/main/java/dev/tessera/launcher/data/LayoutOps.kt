@@ -115,6 +115,8 @@ fun LauncherState.removeFavourite(key: String) = copy(favourites = favourites - 
 
 fun LauncherState.orderDrawers(ids: List<String>): LauncherState = copy(drawers = drawers.inOrder(ids) { it.id })
 
+fun LauncherState.orderFavourites(keys: List<String>): LauncherState = copy(favourites = favourites.inOrder(keys) { it })
+
 fun LauncherState.orderCards(ids: List<String>): LauncherState = copy(cards = cards.inOrder(ids) { it.id })
 
 private fun <T> List<T>.inOrder(ids: List<String>, id: (T) -> String): List<T> {
@@ -126,13 +128,6 @@ fun LauncherState.togglePin(shortcut: PinnedShortcut): LauncherState {
     val same = shortcuts.filterNot { it.packageName == shortcut.packageName && it.id == shortcut.id && it.userSerial == shortcut.userSerial }
     if (same.size < shortcuts.size) return copy(shortcuts = same)
     return copy(shortcuts = shortcuts + shortcut, cards = if (cards.any { it is Card.Shortcuts }) cards else cards + Card.Shortcuts("shortcuts"))
-}
-
-fun LauncherState.shiftFavourite(key: String, offset: Int): LauncherState {
-    val from = favourites.indexOf(key)
-    val to = from + offset
-    if (from < 0 || to !in favourites.indices) return this
-    return copy(favourites = favourites.toMutableList().apply { add(to, removeAt(from)) })
 }
 
 fun LauncherState.sortDrawerByName(id: String, installed: List<AppEntry>): LauncherState {
@@ -206,12 +201,6 @@ fun LauncherState.suggestions(installed: List<AppEntry>, hour: Int, limit: Int):
 fun LauncherState.updateCard(id: String, change: (Card) -> Card): LauncherState =
     copy(cards = cards.map { if (it.id == id) change(it) else it })
 
-fun LauncherState.shiftCard(id: String, offset: Int): LauncherState {
-    val from = cards.indexOfFirst { it.id == id }
-    val to = from + offset
-    if (from < 0 || to !in cards.indices) return this
-    return copy(cards = cards.toMutableList().apply { add(to, removeAt(from)) })
-}
 
 fun LauncherState.withoutDeviceBindings(): LauncherState = copy(
     cards = cards.filterNot { it is Card.Widget },
@@ -219,6 +208,7 @@ fun LauncherState.withoutDeviceBindings(): LauncherState = copy(
     focus = focus.idle(),
     timer = TimerState(),
     shortcuts = emptyList(),
+    asked = emptyList(),
 )
 
 fun LauncherState.restore(backup: LauncherState): LauncherState = backup.copy(
@@ -228,4 +218,13 @@ fun LauncherState.restore(backup: LauncherState): LauncherState = backup.copy(
     focus = backup.focus.idle(),
     timer = timer,
     shortcuts = shortcuts,
+    setupSeen = setupSeen,
+    asked = asked,
+    scores = (backup.scores.keys + scores.keys).associateWith { maxOf(backup.scores[it] ?: 0, scores[it] ?: 0) },
 )
+
+const val ASKED_LIMIT = 12
+
+fun LauncherState.recordAsk(question: String): LauncherState = copy(asked = (listOf(question) + (asked - question)).take(ASKED_LIMIT))
+
+fun LauncherState.recordScore(game: String, score: Int): LauncherState = if (score <= (scores[game] ?: 0)) this else copy(scores = scores + (game to score))

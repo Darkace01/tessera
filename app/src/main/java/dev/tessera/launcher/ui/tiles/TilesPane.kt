@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
@@ -92,7 +93,9 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -114,7 +117,9 @@ import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.addFavourite
 import dev.tessera.launcher.data.collapseAll
 import dev.tessera.launcher.data.moveApp
+import dev.tessera.launcher.data.orderDrawers
 import dev.tessera.launcher.data.removeFavourite
+import dev.tessera.launcher.data.shiftDrawer
 import dev.tessera.launcher.data.shownGlyph
 import dev.tessera.launcher.data.suggestions
 import dev.tessera.launcher.data.updateDrawer
@@ -130,13 +135,14 @@ import dev.tessera.launcher.ui.motion.glide
 import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.motion.wiggle
+import dev.tessera.launcher.ui.settings.moved
 import dev.tessera.launcher.usage.formatDuration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 @Stable
 class DrawerModel(val drawer: Drawer, val apps: List<AppEntry>)
@@ -173,6 +179,7 @@ fun TilesPane(
     onDoubleTap: () -> Unit,
     onAppMenu: (AppEntry) -> Unit,
     onDrawerMenu: (Drawer) -> Unit,
+    onGames: () -> Unit,
     onNewDrawer: () -> Unit,
     onAllApps: () -> Unit,
     onAddToDock: () -> Unit,
@@ -191,7 +198,26 @@ fun TilesPane(
     val doubleTap by rememberUpdatedState(onDoubleTap)
     val openSettings by rememberUpdatedState(onSettings)
 
-    drag.onHold = { ref -> if (ref.section == FAVOURITES) onDockEditing(true) else currentModel.entries[ref.key]?.let(onAppMenu) }
+    var order by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(state.homeDrawers.map { it.id }) { order = null }
+    val lifted = drag.dragging?.takeIf { it.key == null }?.section
+    val sections = remember(model, order) { order?.let { ids -> model.drawers.sortedBy { ids.indexOf(it.drawer.id) } } ?: model.drawers }
+    drag.onPass = { from, to ->
+        val ids = order ?: currentModel.drawers.map { it.drawer.id }
+        order = ids.moved(ids.indexOf(from), ids.indexOf(to))
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    }
+    drag.onSettle = {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        order?.let { ids -> actions.edit { it.orderDrawers(ids) } }
+    }
+    drag.onHold = { ref ->
+        when {
+            ref.section == FAVOURITES -> onDockEditing(true)
+            ref.key == null -> currentModel.drawers.firstOrNull { it.drawer.id == ref.section }?.let { onDrawerMenu(it.drawer) }
+            else -> currentModel.entries[ref.key]?.let(onAppMenu)
+        }
+    }
     drag.onArm = { ref -> if (ref.section == FAVOURITES) onDockEditing(true) }
     drag.onDrop = { from, to ->
         val key = from.key
@@ -259,7 +285,7 @@ fun TilesPane(
             .onPlaced { drag.pane = it }
             .tileDrag(drag),
     ) {
-        val columns = (maxWidth / (settings.iconSize + 28).dp).toInt().coerceAtLeast(1)
+        val columns = (maxWidth / settings.cellWidth.dp).toInt().coerceAtLeast(1)
         val cell = with(density) { maxWidth.toPx() } / columns
         val direction = LocalLayoutDirection.current
         val gridDirection = if (settings.drawerSide == DrawerSide.Right) LayoutDirection.Rtl else direction
@@ -303,7 +329,7 @@ fun TilesPane(
             } else {
                 if (onGlance != null) item(key = "glance", span = { GridItemSpan(maxLineSpan) }, contentType = "glance") { CompositionLocalProvider(LocalLayoutDirection provides direction) { Glance(settings, onSettings, onGlance) } }
                 if (suggested.isNotEmpty()) item(key = "suggested", span = { GridItemSpan(maxLineSpan) }, contentType = "suggested") { SuggestedRow(suggested, state, badges, onAppMenu) }
-                model.drawers.forEachIndexed { place, section ->
+                sections.forEachIndexed { place, section ->
                     val drawer = section.drawer
                     val header = TileRef(drawer.id, null)
                     item(key = header.id, span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
@@ -317,11 +343,20 @@ fun TilesPane(
                                 if (drawer.collapsed) opened[drawer.id] = SystemClock.uptimeMillis()
                                 actions.edit { s -> s.updateDrawer(drawer.id) { it.copy(collapsed = !it.collapsed) } }
                             },
+                            closed = drawer.collapsed || lifted != null,
                             onMenu = { onDrawerMenu(drawer) },
-                            modifier = moving(),
+                            onHold = { drag.hold(header) },
+                            modifier = moving().alpha(if (lifted == drawer.id) 0.3f else 1f).semantics {
+                                customActions = listOf(-1 to "Move up", 1 to "Move down").map { (by, label) ->
+                                    CustomAccessibilityAction(label) {
+                                        actions.edit { it.shiftDrawer(drawer.id, by) }
+                                        true
+                                    }
+                                }
+                            },
                         )
                     }
-                    if (!drawer.collapsed) {
+                    if (!drawer.collapsed && lifted == null) {
                         itemsIndexed(section.apps, key = { _, app -> TileRef(drawer.id, app.key).id }, contentType = { _, _ -> "tile" }) { index, app ->
                             val ref = TileRef(drawer.id, app.key)
                             Tile(
@@ -362,9 +397,20 @@ fun TilesPane(
                     if (editing) {
                         IconButton({ onDockEditing(false) }) { Icon(Icons.Rounded.Check, "Finish editing dock", tint = MaterialTheme.colorScheme.primary) }
                     } else {
-                        HomeMenu(focused, anyOpen, onSettings, onAllApps, { onDockEditing(true) }, onNewDrawer, onFocus, collapse)
+                        HomeMenu(focused, anyOpen, onSettings, onAllApps, { onDockEditing(true) }, onNewDrawer, onGames, onFocus, collapse)
                     }
                 }
+            }
+        }
+        model.drawers.firstOrNull { it.drawer.id == lifted }?.drawer?.let { drawer ->
+            Row(
+                Modifier.offset { IntOffset(0, (drag.position.y - 40.dp.toPx()).toInt()) }.fillMaxWidth().padding(horizontal = 6.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.medium).height(54.dp).padding(horizontal = 12.dp),
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterVertically,
+            ) {
+                GlyphIcon(drawer.shownGlyph, 24.dp, drawer.tint(), onAppear = false)
+                Text(drawer.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         drag.dragging?.key?.let(model.entries::get)?.let { app ->
@@ -467,7 +513,7 @@ private fun Dock(
                 apps.forEachIndexed { index, app ->
                     key(app.key) {
                         val ref = TileRef(FAVOURITES, app.key)
-                        Box(Modifier.glide().width((settings.iconSize + 8).dp).onPlaced { drag.docked[app.key] = it }.wiggle(editing && drag.dragging != ref, index)) {
+                        Box(Modifier.glide().width(settings.dockSlot.dp).onPlaced { drag.docked[app.key] = it }.wiggle(editing && drag.dragging != ref, index)) {
                             Tile(
                                 app, plain, if (editing) 0 else badges[app.packageName] ?: 0, app.packageName in lockedPackages,
                                 drag.target == ref && drag.dragging != ref, if (drag.dragging == ref) 0.25f else 1f,
@@ -498,6 +544,7 @@ private fun HomeMenu(
     onAllApps: () -> Unit,
     onEditDock: () -> Unit,
     onNewDrawer: () -> Unit,
+    onGames: () -> Unit,
     onFocus: () -> Unit,
     onCollapse: (Boolean) -> Unit,
 ) {
@@ -523,12 +570,13 @@ private fun HomeMenu(
                 Entry("New drawer", Icons.Rounded.CreateNewFolder, onNewDrawer)
                 Entry(if (anyOpen) "Close all drawers" else "Open all drawers", if (anyOpen) Icons.Rounded.UnfoldLess else Icons.Rounded.UnfoldMore) { onCollapse(anyOpen) }
             }
+            if (!focused) Entry("Games", Icons.Rounded.SportsEsports, onGames)
             Entry("Focus", Icons.Rounded.Timer, onFocus)
         }
     }
 }
 
-private fun dockHeight(settings: Settings) = (settings.iconSize + 22).dp
+private fun dockHeight(settings: Settings) = (settings.dockSlot + 14).dp
 
 @Composable
 private fun DrawerHeader(
@@ -537,8 +585,10 @@ private fun DrawerHeader(
     used: Long,
     targeted: Boolean,
     place: Int,
+    closed: Boolean,
     onToggle: () -> Unit,
     onMenu: () -> Unit,
+    onHold: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val drawer = section.drawer
@@ -547,7 +597,7 @@ private fun DrawerHeader(
     val source = remember { MutableInteractionSource() }
     val surface = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.92f else 1f)
     val back by animateColorAsState(if (targeted) MaterialTheme.colorScheme.primaryContainer else surface, label = "drawer")
-    val chip by animateFloatAsState(if (drawer.collapsed) 0.13f else 0.3f, label = "chip")
+    val chip by animateFloatAsState(if (closed) 0.13f else 0.3f, label = "chip")
     Row(
         modifier
             .fillMaxWidth()
@@ -555,7 +605,7 @@ private fun DrawerHeader(
             .pressable(source, 0.97f)
             .clip(MaterialTheme.shapes.medium)
             .background(back)
-            .combinedClickable(source, LocalIndication.current, onLongClick = onMenu, onClick = onToggle)
+            .combinedClickable(source, LocalIndication.current, onLongClick = onHold, onClick = onToggle)
             .semantics { stateDescription = if (drawer.collapsed) "Collapsed" else "Expanded" }
             .padding(start = 8.dp)
             .heightIn(min = 50.dp),
@@ -580,7 +630,7 @@ private fun DrawerHeader(
         if (settings.showUsage && used >= 60_000 && !centred) {
             Text(formatDuration(used), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (!centred) Pop(drawer.collapsed) {
+        if (!centred) Pop(closed) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 section.apps.take(4).forEach { AppIcon(it, 22.dp, settings.iconPack, settings.iconStyle) }
             }
@@ -631,9 +681,10 @@ fun Tile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        val aside = ((40 - settings.iconSize) * 0.6f).coerceAtLeast(0f).dp
         Box(Modifier.onPlaced { holder.value = it }) {
             AppIcon(app, settings.iconSize.dp, settings.iconPack, settings.iconStyle)
-            Pop(badge > 0 && settings.showBadges, Modifier.align(Alignment.TopEnd)) { Badge(lastBadge) }
+            Pop(badge > 0 && settings.showBadges, Modifier.align(Alignment.TopEnd).offset(aside, -aside / 2)) { Badge(lastBadge) }
             if (locked) {
                 Icon(
                     Icons.Rounded.Lock,

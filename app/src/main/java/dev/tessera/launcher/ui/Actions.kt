@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.assist.Assistant
 
 interface Actions {
     fun launch(entry: AppEntry, bounds: Rect? = null)
@@ -17,10 +18,12 @@ interface Actions {
     fun becomeDefault()
     fun isDefault(): Boolean
     fun message(text: String)
+    fun ask(assistant: Assistant, question: String)
+    fun talk(assistant: Assistant)
 }
 
 val LocalWallpaperVisible = staticCompositionLocalOf { false }
 
 val LocalActions = staticCompositionLocalOf<Actions> { error("Actions missing") }
 
-enum class Overlay { None, Search, Settings, Focus, Hidden, Dock, All, Usage, Note, Drawers, Cards }
+enum class Overlay { None, Search, Settings, Focus, Hidden, Dock, All, Usage, Note, Setup, Games }

@@ -7,18 +7,19 @@ APPS
 • Line drawers up at the top, centre or bottom, to the left, centre or right
 • Swipe up for every app from A to Z, swipe down to close your drawers
 • Suggestions for this time of day
-• Search apps, contacts and settings, do sums and convert units
+• Search apps, contacts and settings, do sums, convert units, set timers and alarms
 • Pin shortcuts such as "New message"
 
 CARDS
-• Hourly weather, calendar, music, tasks, notes and countdowns
+• Hourly weather, calendar, music, tasks, notes with to-dos and countdowns
 • Habits with streaks, a breathing exercise and your battery
 • Work timer with breaks
 • Torch, Wi-Fi, Bluetooth and Do not disturb
 • Your own widgets, resized to fit
 
 CONVERSATIONS
-• Messages from your chat apps in one list, with replies
+• Messages from your chat apps in one list, with replies and mark as read
+• Ask your phone's assistant from its own tab; answers open in the assistant's app
 • Other notifications below them
 
 FOCUS
@@ -28,10 +29,15 @@ FOCUS
 • Lock or hide apps with your fingerprint, face or PIN
 
 YOUR STYLE
-• Seven clocks and six themes
+• Eight clocks and six themes
+• Pick your own primary and background colour
+• Give important apps a border or background
 • Line, black and white, grey or colour icons, icon packs, or your own pick for any app
 • Animations throughout: lively, gentle or off
 • Choose the font, text size and icon size
+
+JUST FOR FUN
+• Ping pong, snake, bricks, blocks and invaders, drawn in dots
 
 EVERY SCREEN
 Made for phones, foldables and tablets. Panes sit side by side when there's room and split at the fold.

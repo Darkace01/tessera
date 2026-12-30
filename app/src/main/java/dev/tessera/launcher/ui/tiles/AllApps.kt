@@ -88,7 +88,7 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
         Box(Modifier.fillMaxSize().nestedScroll(rememberPullConnection(grid, onPull = onBack))) {
             Row(Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
-                    GridCells.Adaptive(if (tiled) (state.settings.iconSize + 28).dp else 280.dp),
+                    GridCells.Adaptive(if (tiled) state.settings.cellWidth.dp else 280.dp),
                     Modifier.weight(1f).fillMaxHeight(),
                     grid,
                     PaddingValues(start = 8.dp, bottom = 24.dp),

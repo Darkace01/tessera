@@ -2,11 +2,11 @@ package dev.tessera.launcher.ui.cards
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Bitmap
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -37,21 +37,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLength
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -59,8 +57,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,6 +66,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -81,10 +79,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -98,7 +96,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -113,25 +110,26 @@ import dev.tessera.launcher.data.Glyph
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.TaskItem
-import dev.tessera.launcher.data.shiftCard
+import dev.tessera.launcher.data.orderCards
 import dev.tessera.launcher.data.updateCard
 import dev.tessera.launcher.data.weatherGlyph
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.media.MediaButton
+import dev.tessera.launcher.media.NowPlaying
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.Overlay
 import dev.tessera.launcher.ui.currentLocale
 import dev.tessera.launcher.ui.motion.GlyphIcon
-import dev.tessera.launcher.ui.motion.Pop
+import dev.tessera.launcher.ui.motion.LocalPaneActive
 import dev.tessera.launcher.ui.motion.Swap
-import dev.tessera.launcher.ui.motion.Unfold
 import dev.tessera.launcher.ui.motion.appear
 import dev.tessera.launcher.ui.motion.glide
 import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.motion.rise
 import dev.tessera.launcher.ui.motion.smoothSize
+import dev.tessera.launcher.ui.settings.ReorderList
 import dev.tessera.launcher.ui.tiles.WeekChart
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
@@ -148,7 +146,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Date
-import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,6 +173,7 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
     val now = rememberMinute()
 
     var resizing by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(editing) { editing = false }
     BackHandler(resizing != null) { resizing = null }
     val initial = remember { state.cards.mapTo(HashSet()) { it.id } }
 
@@ -183,27 +181,31 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
         Arrangement.spacedBy(10.dp),
     ) {
-        BoxWithConstraints {
+        if (editing) {
+            ReorderList(
+                remember(state.cards) { state.cards.map { it.id to it.title } },
+                { ids -> actions.edit { it.orderCards(ids) } },
+                trailing = { id ->
+                    val card = state.cards.firstOrNull { it.id == id }
+                    if (card is Card.Widget) IconButton({
+                        editing = false
+                        resizing = id
+                    }) { Icon(Icons.Rounded.AspectRatio, "Resize ${card.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    IconButton({
+                        if (card is Card.Widget) graph.widgets.delete(card.appWidgetId)
+                        actions.edit { s -> s.copy(cards = s.cards.filterNot { it.id == id }) }
+                    }) { Icon(Icons.Rounded.Close, "Remove ${card?.title}", tint = MaterialTheme.colorScheme.error) }
+                },
+            )
+        } else CompositionLocalProvider(LocalCardHold provides { editing = true }) { BoxWithConstraints {
             val total = maxWidth
             FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(GAP), Arrangement.spacedBy(10.dp)) {
                 state.cards.forEachIndexed { index, card ->
                     key(card.id) {
-                        val active = editing || resizing == card.id
+                        val active = resizing == card.id
                         var columns by remember(card) { mutableIntStateOf((card as? Card.Widget)?.columns ?: CARD_COLUMNS) }
                         val fresh = remember { card.id !in initial }
                         Column(Modifier.glide(!active).appear(if (fresh) 0 else index.coerceAtMost(6) * 45).width(cardWidth(total, columns))) {
-                            Unfold(active) {
-                                EditBar(
-                                    first = index == 0,
-                                    last = index == state.cards.lastIndex,
-                                    onUp = { actions.edit { it.shiftCard(card.id, -1) } },
-                                    onDown = { actions.edit { it.shiftCard(card.id, 1) } },
-                                    onRemove = {
-                                        if (card is Card.Widget) graph.widgets.delete(card.appWidgetId)
-                                        actions.edit { s -> s.copy(cards = s.cards.filterNot { it.id == card.id }) }
-                                    },
-                                )
-                            }
                             if (card is Card.Widget) {
                                 WidgetCard(card, active, cardWidth(total, 1) + GAP, columns, { columns = it }) { resizing = card.id }
                             } else {
@@ -213,19 +215,15 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
                     }
                 }
             }
-        }
+        } }
         if (resizing != null) TextButton({ resizing = null }, Modifier.align(Alignment.CenterHorizontally)) { Text("Finish resizing") }
         Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             TextButton({ adding = true }) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                 Text("Add card", Modifier.padding(start = 6.dp))
             }
-            TextButton({ onOpen(Overlay.Cards, null) }) {
-                Icon(Icons.Rounded.SwapVert, null, Modifier.size(18.dp))
-                Text("Reorder", Modifier.padding(start = 6.dp))
-            }
             TextButton({ editing = !editing }) {
-                Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                Icon(if (editing) Icons.Rounded.Check else Icons.Rounded.Edit, null, Modifier.size(18.dp))
                 Text(if (editing) "Finish" else "Edit", Modifier.padding(start = 6.dp))
             }
         }
@@ -246,25 +244,18 @@ val Card.title: String
         is Card.Habits -> "Habits"
         is Card.Breathe -> "Breathe"
         is Card.Battery -> "Battery"
-        is Card.Note -> text.lineSequence().firstOrNull { it.isNotBlank() }?.let { "Note: ${it.trim()}" } ?: "Note"
+        is Card.Note -> (text.lineSequence().firstOrNull { it.isNotBlank() } ?: items.firstOrNull()?.text)?.let { "Note: ${it.trim()}" } ?: "Note"
         is Card.Tasks -> "Tasks"
         is Card.Countdown -> title
+        is Card.Arcade -> "Arcade"
+        is Card.Year -> "Year in dots"
+        is Card.Dice -> "Dice and coin"
         is Card.Widget -> "Widget"
     }
 
 private val GAP = 10.dp
 
 private fun cardWidth(total: Dp, columns: Int): Dp = if (columns >= CARD_COLUMNS) total else (total - GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS * columns + GAP * (columns - 1) - 0.5.dp
-
-@Composable
-private fun EditBar(first: Boolean, last: Boolean, onUp: () -> Unit, onDown: () -> Unit, onRemove: () -> Unit) {
-    val ink = MaterialTheme.colorScheme.onBackground
-    Row(Modifier.fillMaxWidth(), Arrangement.End) {
-        IconButton(onUp, Modifier.weight(1f, fill = false), enabled = !first) { Icon(Icons.Rounded.ArrowUpward, "Move card up", tint = if (first) ink.copy(alpha = 0.3f) else ink) }
-        IconButton(onDown, Modifier.weight(1f, fill = false), enabled = !last) { Icon(Icons.Rounded.ArrowDownward, "Move card down", tint = if (last) ink.copy(alpha = 0.3f) else ink) }
-        IconButton(onRemove, Modifier.weight(1f, fill = false)) { Icon(Icons.Rounded.Close, "Remove card", tint = MaterialTheme.colorScheme.error) }
-    }
-}
 
 @Composable
 private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: String?, onOpen: (Overlay, String?) -> Unit) {
@@ -283,15 +274,24 @@ private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: S
         is Card.Habits -> HabitsCard(card, now)
         is Card.Breathe -> BreatheCard()
         is Card.Battery -> BatteryCard(state.settings.fahrenheit)
+        is Card.Arcade -> ArcadeCard { onOpen(Overlay.Games, it.name) }
+        is Card.Year -> YearCard(now)
+        is Card.Dice -> DiceCard()
         is Card.Widget -> Unit
     }
 }
 
+private val LocalCardHold = staticCompositionLocalOf<() -> Unit> { {} }
+
 @Composable
 internal fun CardSurface(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val source = remember { MutableInteractionSource() }
+    val hold by rememberUpdatedState(LocalCardHold.current)
     Surface(
-        Modifier.fillMaxWidth().pressable(source, 0.98f).clip(MaterialTheme.shapes.large).then(if (onClick != null) Modifier.clickable(source, LocalIndication.current, onClick = onClick) else Modifier),
+        Modifier.fillMaxWidth().pressable(source, 0.98f).clip(MaterialTheme.shapes.large).then(
+            if (onClick != null) Modifier.combinedClickable(source, LocalIndication.current, onLongClickLabel = "Rearrange cards", onLongClick = { hold() }, onClick = onClick)
+            else Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }) },
+        ),
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.94f else 1f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.large,
@@ -454,7 +454,7 @@ private fun EventRow(event: CalendarEvent, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).height(IntrinsicSize.Min).padding(vertical = 4.dp),
         Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(Color(event.color), CircleShape))
+        Box(Modifier.width(4.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary, CircleShape))
         Column {
             Text(event.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Quiet(listOf("$day, $time", event.location).filter { it.isNotBlank() }.joinToString(" at "))
@@ -477,28 +477,55 @@ private fun MediaCard() {
         return
     }
     CardSurface(onClick = { graph.apps.findByPackage(playing.packageName)?.let(actions::launch) }) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            playing.art?.let {
-                Image(remember(it) { it.asImageBitmap() }, null, Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val side = (maxWidth * 0.42f).coerceIn(104.dp, 184.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Swap(playing.art) { AlbumArt(it, side) }
+                Column(Modifier.weight(1f)) {
+                    Text(playing.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (playing.artist.isNotBlank()) Text(playing.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TrackProgress(playing)
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        IconButton({ playing.controls.skipToPrevious() }, Modifier.weight(1f, fill = false)) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
+                        FilledIconButton({ if (playing.playing) playing.controls.pause() else playing.controls.play() }) {
+                            Swap(playing.playing) { Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (it) "Pause" else "Play") }
+                        }
+                        IconButton({ playing.controls.skipToNext() }, Modifier.weight(1f, fill = false)) { Icon(Icons.Rounded.SkipNext, "Next") }
+                    }
+                    if (playing.buttons.size in 1..3) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) { playing.buttons.forEach { ExtraButton(it) } }
+                }
             }
-            Column(Modifier.weight(1f)) {
-                Text(playing.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (playing.artist.isNotBlank()) Quiet(playing.artist)
-            }
-            Pop(playing.playing) { GlyphIcon(Glyph.Music, 26.dp, MaterialTheme.colorScheme.primary, repeatAfter = 1) }
         }
-        val inline = playing.buttons.size <= 2
-        Row(Modifier.fillMaxWidth(), Arrangement.Center) {
-            if (inline) playing.buttons.firstOrNull()?.let { ExtraButton(it) }
-            IconButton({ playing.controls.skipToPrevious() }) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
-            IconButton({ if (playing.playing) playing.controls.pause() else playing.controls.play() }) {
-                Swap(playing.playing) { Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (it) "Pause" else "Play", Modifier.size(32.dp)) }
-            }
-            IconButton({ playing.controls.skipToNext() }) { Icon(Icons.Rounded.SkipNext, "Next") }
-            if (inline) playing.buttons.getOrNull(1)?.let { ExtraButton(it) }
-        }
-        if (!inline) Row(Modifier.fillMaxWidth(), Arrangement.Center) { playing.buttons.take(5).forEach { ExtraButton(it) } }
+        if (playing.buttons.size > 3) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) { playing.buttons.take(5).forEach { ExtraButton(it) } }
     }
+}
+
+@Composable
+private fun AlbumArt(art: Bitmap?, side: Dp) {
+    val shape = MaterialTheme.shapes.medium
+    if (art != null) {
+        Image(remember(art) { art.asImageBitmap() }, null, Modifier.size(side).clip(shape), contentScale = ContentScale.Crop)
+    } else {
+        Box(Modifier.size(side).background(MaterialTheme.colorScheme.primaryContainer, shape), Alignment.Center) {
+            GlyphIcon(Glyph.Music, side * 0.42f, MaterialTheme.colorScheme.primary, onAppear = false)
+        }
+    }
+}
+
+@Composable
+private fun TrackProgress(playing: NowPlaying) {
+    val length = playing.length
+    if (length <= 0) return
+    val active = LocalPaneActive.current
+    var spot by remember { mutableLongStateOf(playing.position()) }
+    LaunchedEffect(playing, active) {
+        spot = playing.position()
+        while (active && playing.playing) {
+            delay((length / 200).coerceIn(1_000, 5_000))
+            spot = playing.position()
+        }
+    }
+    LinearProgressIndicator({ (spot.toFloat() / length).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 8.dp), drawStopIndicator = {})
 }
 
 @Composable
@@ -573,20 +600,26 @@ internal fun PlainField(
 
 @Composable
 private fun NoteCard(card: Card.Note, expanded: Boolean, onExpand: () -> Unit) {
+    val actions = LocalActions.current
     val field = rememberNote(card)
+    var listing by rememberSaveable(card.id) { mutableStateOf(false) }
     CardSurface {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Note", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            IconButton(onExpand, Modifier.size(32.dp)) { Icon(Icons.Rounded.OpenInFull, "Open note full screen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (card.items.any { it.done }) TextButton({ actions.editNote(card.id) { items -> items.filterNot { it.done } } }) { Text("Clear done") }
+            if (card.items.isEmpty()) IconButton({ listing = !listing }) {
+                Icon(Icons.Rounded.Checklist, "Add to-dos", Modifier.size(20.dp), tint = if (listing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onExpand) { Icon(Icons.Rounded.OpenInFull, "Open note full screen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (expanded) Text(field.text.toString()) else PlainField(field, "Write something down", NOTE_LIMIT)
+        if (listing || card.items.isNotEmpty()) Checklist(card.id, card.items, "Add a to-do") { change -> actions.editNote(card.id, change) }
     }
 }
 
 @Composable
 private fun TasksCard(card: Card.Tasks) {
     val actions = LocalActions.current
-    val draft = key(card.id) { rememberTextFieldState() }
     fun edit(change: (List<TaskItem>) -> List<TaskItem>) =
         actions.edit { s -> s.updateCard(card.id) { if (it is Card.Tasks) it.copy(items = change(it.items)) else it } }
     CardSurface {
@@ -594,22 +627,7 @@ private fun TasksCard(card: Card.Tasks) {
             Text("Tasks", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (card.items.any { it.done }) TextButton({ edit { items -> items.filterNot { it.done } } }) { Text("Clear done") }
         }
-        card.items.forEach { item ->
-            key(item.id) { Row(Modifier.fillMaxWidth().glide(), verticalAlignment = Alignment.CenterVertically) {
-                val ink by animateColorAsState(if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, label = "task")
-                Checkbox(item.done, { done -> edit { items -> items.map { if (it.id == item.id) it.copy(done = done) else it } } })
-                Text(
-                    item.text,
-                    color = ink,
-                    textDecoration = if (item.done) TextDecoration.LineThrough else null,
-                )
-            } }
-        }
-        PlainField(draft, "Add a task", 200, onDone = {
-            val text = draft.text.toString().trim()
-            if (text.isNotEmpty()) edit { it + TaskItem(UUID.randomUUID().toString(), text) }
-            draft.clearText()
-        })
+        Checklist(card.id, card.items, "Add a task", ::edit)
     }
 }
 

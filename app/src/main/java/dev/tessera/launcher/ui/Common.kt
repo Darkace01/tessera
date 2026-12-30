@@ -3,6 +3,7 @@ package dev.tessera.launcher.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -46,13 +48,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.tessera.launcher.apps.IconKind
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.Glyph
+import dev.tessera.launcher.data.IconShape
 import dev.tessera.launcher.data.IconStyle
+import dev.tessera.launcher.data.Mark
+import dev.tessera.launcher.data.MarkStyle
 import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.ui.motion.LocalMotion
+import dev.tessera.launcher.ui.theme.inkOn
+import dev.tessera.launcher.ui.tiles.accentColour
 import java.util.Locale
 
 private val Greyscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
@@ -62,42 +70,66 @@ val LocalAppGlyphs = compositionLocalOf { emptyMap<String, Glyph>() }
 @Composable
 fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
 
+data class IconLook(val background: Boolean = false, val shape: IconShape = IconShape.Rounded, val marks: Map<String, Mark> = emptyMap())
+
+val LocalIconLook = compositionLocalOf { IconLook() }
+
 @Composable
 fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modifier: Modifier = Modifier) {
-    LocalAppGlyphs.current[entry.key]?.let { glyph ->
-        val colors = MaterialTheme.colorScheme
-        val framed = style == IconStyle.Mono || style == IconStyle.Colour
-        Box(modifier.size(size).then(if (framed) Modifier.background(colors.surfaceContainerHighest, RoundedCornerShape(28)) else Modifier), Alignment.Center) {
-            GlyphIcon(glyph, size * (if (framed) 0.62f else 0.76f), colors.onBackground, onAppear = false)
-        }
+    val colors = MaterialTheme.colorScheme
+    val look = LocalIconLook.current
+    val glyph = LocalAppGlyphs.current[entry.key]
+    val mark = look.marks[entry.key]
+    val markColour = mark?.let { accentColour(it.colour) ?: colors.primary }
+    val filled = mark?.style == MarkStyle.Filled
+    val flat = filled || glyph != null || style == IconStyle.Lines || style == IconStyle.Accent
+    val plate = filled || (look.background && flat)
+    val ink = when {
+        filled && markColour != null -> inkOn(markColour)
+        style == IconStyle.Accent -> colors.primary
+        else -> colors.onBackground
+    }
+    val shape = RoundedCornerShape(look.shape.corner)
+    val inner = if (plate || mark != null) 0.6f else 0.78f
+    var frame = modifier.size(size)
+    if (plate) frame = frame.background(if (filled && markColour != null) markColour else colors.surfaceContainerHighest, shape)
+    if (mark?.style == MarkStyle.Border && markColour != null) frame = frame.border((size / 24).coerceIn(1.dp, 2.5.dp), markColour, shape)
+    if (glyph != null) {
+        Box(frame, Alignment.Center) { GlyphIcon(glyph, size * inner, ink, onAppear = false) }
         return
     }
     val icons = LocalContext.current.graph.icons
     val version by icons.version.collectAsStateWithLifecycle()
     val pixels = with(LocalDensity.current) { size.roundToPx() }
-    val mask = style == IconStyle.Lines || style == IconStyle.Mono
-    val loaded by produceState(icons.cached(entry, iconPack, pixels, mask), entry.key, iconPack, pixels, mask, version) {
-        value = icons.cached(entry, iconPack, pixels, mask) ?: icons.load(entry, iconPack, pixels, mask) ?: value
+    val kind = when {
+        flat -> IconKind.Mask
+        look.background -> IconKind.Full
+        colors.background.luminance() < 0.2f -> IconKind.BareOnDark
+        else -> IconKind.BareOnLight
+    }
+    val loaded by produceState(icons.cached(entry, iconPack, pixels, kind), entry.key, iconPack, pixels, kind, version) {
+        value = icons.cached(entry, iconPack, pixels, kind) ?: icons.load(entry, iconPack, pixels, kind) ?: value
     }
     val icon = loaded
     val instant = remember { icon != null }
     val shown by animateFloatAsState(if (icon != null || instant || LocalMotion.current == Motion.Off) 1f else 0.4f, label = "icon")
-    val colors = MaterialTheme.colorScheme
-    when {
-        icon == null -> Box(modifier.size(size).padding(size / 6).clip(CircleShape).background(colors.surfaceVariant))
-        icon.isMask -> Box(
-            modifier.size(size).alpha(shown).then(if (style == IconStyle.Mono) Modifier.background(colors.surfaceContainerHighest, RoundedCornerShape(28)) else Modifier),
-            Alignment.Center,
-        ) {
-            Image(icon.bitmap, null, Modifier.size(size * (if (style == IconStyle.Mono) 0.56f else 0.7f)), colorFilter = ColorFilter.tint(colors.onBackground))
-            if (entry.isWork) Icon(
-                Icons.Rounded.Work,
-                null,
-                Modifier.align(Alignment.BottomStart).size(size * 0.32f).background(colors.background, CircleShape).padding(size * 0.05f),
-                tint = colors.primary,
-            )
+    if (icon == null) {
+        Box(modifier.size(size).padding(size / 6).clip(CircleShape).background(colors.surfaceVariant))
+        return
+    }
+    Box(frame.alpha(shown), Alignment.Center) {
+        val tint = when {
+            icon.isMask -> ColorFilter.tint(ink)
+            style == IconStyle.Colour -> null
+            else -> Greyscale
         }
-        else -> Image(icon.bitmap, null, modifier.size(size).alpha(shown), colorFilter = if (style == IconStyle.Colour) null else Greyscale)
+        Image(icon.bitmap, null, Modifier.size(size * (if (kind == IconKind.Full && mark == null) 0.94f else inner)).then(if (icon.square) Modifier.clip(shape) else Modifier), colorFilter = tint)
+        if (entry.isWork && !icon.badged) Icon(
+            Icons.Rounded.Work,
+            null,
+            Modifier.align(Alignment.BottomStart).size(size * 0.32f).background(colors.background, CircleShape).padding(size * 0.05f),
+            tint = colors.primary,
+        )
     }
 }
 
