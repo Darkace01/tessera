@@ -65,6 +65,8 @@ import dev.tessera.launcher.search.UnitConverter
 import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.motion.appear
+import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.tiles.Tile
 import java.time.LocalTime
 
@@ -156,7 +158,7 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true, verticalArrangement = Arrangement.Bottom) {
                 items(hits, key = { it.id }) { hit ->
                     val leading: @Composable () -> Unit = { hit.app?.let { AppIcon(it, 36.dp, state.settings.iconPack, state.settings.iconStyle) } }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(moving(), verticalAlignment = Alignment.CenterVertically) {
                         leading()
                         Box(Modifier.weight(1f)) {
                             ActionRow(hit.title, hit.icon, hit.detail, onClick = hit.run) {
@@ -175,10 +177,10 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
                     }
                     items(suggested.chunked(4).asReversed()) { row ->
                         Row(Modifier.fillMaxWidth()) {
-                            row.forEach { app ->
+                            row.forEachIndexed { index, app ->
                                 Tile(
                                     app, state.settings, badges[app.packageName] ?: 0, app.packageName in state.lockedPackages, false, 1f,
-                                    { actions.launch(app, it) }, { onAppMenu(app) }, Modifier.weight(1f),
+                                    { actions.launch(app, it) }, { onAppMenu(app) }, Modifier.weight(1f).appear(index * 35),
                                 )
                             }
                             repeat(4 - row.size) { Box(Modifier.weight(1f)) }

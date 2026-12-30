@@ -1,14 +1,19 @@
 package dev.tessera.launcher.ui.tiles
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +23,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,22 +41,31 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.search.byLetter
+import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.motion.Pop
+import dev.tessera.launcher.ui.motion.Swap
+import dev.tessera.launcher.ui.motion.moving
+import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.settings.FullPane
 
 @Composable
-fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, onAppMenu: (AppEntry) -> Unit, onBack: () -> Unit) {
+fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, onAppMenu: (AppEntry) -> Unit, onSearch: () -> Unit, onBack: () -> Unit) {
+    val tiled = state.settings.appGrid
     val actions = LocalActions.current
     val haptics = LocalHapticFeedback.current
     val groups = remember(model) { byLetter(model.entries.values) }
@@ -58,11 +79,16 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
             grid.scrollToItem(starts[it])
         }
     }
-    FullPane("All apps", onBack) {
-        Box(Modifier.fillMaxSize().nestedScroll(rememberPullConnection(onBack))) {
+    FullPane("All apps", onBack, {
+        IconButton(onSearch) { Icon(Icons.Rounded.Search, "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton({ actions.edit { it.copy(settings = it.settings.copy(appGrid = !tiled)) } }) {
+            Swap(tiled) { Icon(if (it) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (it) "Show as a list" else "Show as a grid", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }) {
+        Box(Modifier.fillMaxSize().nestedScroll(rememberPullConnection(grid, onPull = onBack))) {
             Row(Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
-                    GridCells.Adaptive((state.settings.iconSize + 28).dp),
+                    GridCells.Adaptive(if (tiled) (state.settings.iconSize + 28).dp else 280.dp),
                     Modifier.weight(1f).fillMaxHeight(),
                     grid,
                     PaddingValues(start = 8.dp, bottom = 24.dp),
@@ -71,22 +97,48 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
                         item(key = "letter:$letter", span = { GridItemSpan(maxLineSpan) }, contentType = "letter") {
                             Text(letter, Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                         }
-                        items(apps, key = { it.key }, contentType = { "tile" }) { app ->
-                            Tile(
-                                app, state.settings, badges[app.packageName] ?: 0, app.packageName in state.lockedPackages, false, 1f,
-                                { actions.launch(app, it) }, { onAppMenu(app) },
-                            )
+                        items(apps, key = { it.key }, contentType = { if (tiled) "tile" else "row" }) { app ->
+                            if (tiled) {
+                                Tile(
+                                    app, state.settings, badges[app.packageName] ?: 0, app.packageName in state.lockedPackages, false, 1f,
+                                    { actions.launch(app, it) }, { onAppMenu(app) }, moving(),
+                                )
+                            } else {
+                                ListedApp(app, state, badges[app.packageName] ?: 0, { actions.launch(app) }, { onAppMenu(app) }, moving())
+                            }
                         }
                     }
                 }
                 LetterStrip(letters, chosen) { chosen = it }
             }
-            chosen?.let(letters::getOrNull)?.let { letter ->
-                Box(Modifier.align(Alignment.Center).size(96.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) {
+            var last by remember { mutableStateOf("") }
+            chosen?.let(letters::getOrNull)?.let { last = it }
+            Pop(chosen != null, Modifier.align(Alignment.Center)) {
+                val letter = last
+                Box(Modifier.size(96.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) {
                     Text(letter, fontSize = 44.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ListedApp(app: AppEntry, state: LauncherState, badge: Int, onOpen: () -> Unit, onHold: () -> Unit, modifier: Modifier) {
+    val source = remember { MutableInteractionSource() }
+    val locked = app.packageName in state.lockedPackages
+    Row(
+        modifier.fillMaxWidth().pressable(source, 0.97f).clip(MaterialTheme.shapes.medium)
+            .combinedClickable(source, LocalIndication.current, onLongClick = onHold, onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = app.label + if (locked) ", locked" else "" }
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        AppIcon(app, 42.dp, state.settings.iconPack, state.settings.iconStyle)
+        Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (locked) Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (badge > 0 && state.settings.showBadges) Text(if (badge > 9) "9+" else "$badge", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
     }
 }
 

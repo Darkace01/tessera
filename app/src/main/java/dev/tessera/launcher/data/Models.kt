@@ -20,6 +20,8 @@ data class LauncherState(
     val shortcuts: List<PinnedShortcut> = emptyList(),
 ) {
     val hiddenKeys: Set<String> by lazy { appPrefs.filterValues { it.hidden }.keys }
+    val homeDrawers: List<Drawer> by lazy { drawers.filter { it.id != APP_BOX_ID || settings.showAppBox || it.locked } }
+    val glyphs: Map<String, Glyph> by lazy { appPrefs.entries.mapNotNull { (key, prefs) -> prefs.glyph?.let { key to it } }.toMap() }
     val hiddenPackages: Set<String> by lazy { hiddenKeys.mapTo(HashSet(), ::packageOf) }
     val lockedPackages: Set<String> by lazy {
         val direct = appPrefs.filterValues { it.locked }.keys
@@ -38,6 +40,8 @@ data class Drawer(
     val apps: List<String> = emptyList(),
     val collapsed: Boolean = false,
     val locked: Boolean = false,
+    val glyph: Glyph? = null,
+    val accent: Int? = null,
 )
 
 @Serializable
@@ -46,7 +50,17 @@ data class AppPrefs(
     val hidden: Boolean = false,
     val locked: Boolean = false,
     val limitMinutes: Int = 0,
+    val glyph: Glyph? = null,
 )
+
+@Serializable
+enum class Motion(val title: String) { Lively("Lively"), Gentle("Gentle"), Off("Off") }
+
+@Serializable
+enum class DrawerPosition(val title: String) { Top("Top"), Centre("Centre"), Bottom("Bottom") }
+
+@Serializable
+enum class DrawerSide(val title: String) { Left("Left"), Centre("Centre"), Right("Right") }
 
 @Serializable
 enum class ThemeMode { System, Dark, Black, Calm, Light, Sun }
@@ -84,6 +98,11 @@ data class Settings(
     val wallpaperDim: Float = 0.6f,
     val iconStyle: IconStyle = IconStyle.Lines,
     val font: AppFont = AppFont.ChakraPetch,
+    val motion: Motion = Motion.Lively,
+    val drawerPosition: DrawerPosition = DrawerPosition.Top,
+    val drawerSide: DrawerSide = DrawerSide.Left,
+    val showAppBox: Boolean = false,
+    val appGrid: Boolean = false,
     val iconSize: Int = 52,
     val showLabels: Boolean = true,
     val showBadges: Boolean = true,
@@ -144,6 +163,18 @@ sealed interface Card {
     @Serializable
     @SerialName("shortcuts")
     data class Shortcuts(override val id: String) : Card
+
+    @Serializable
+    @SerialName("habits")
+    data class Habits(override val id: String, val items: List<Habit> = emptyList()) : Card
+
+    @Serializable
+    @SerialName("breathe")
+    data class Breathe(override val id: String) : Card
+
+    @Serializable
+    @SerialName("battery")
+    data class Battery(override val id: String) : Card
 
     @Serializable
     @SerialName("note")

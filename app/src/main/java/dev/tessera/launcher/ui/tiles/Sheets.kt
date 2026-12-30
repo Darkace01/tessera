@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
@@ -64,6 +65,7 @@ import dev.tessera.launcher.data.deleteDrawer
 import dev.tessera.launcher.data.moveApp
 import dev.tessera.launcher.data.removeFavourite
 import dev.tessera.launcher.data.shiftDrawer
+import dev.tessera.launcher.data.shownGlyph
 import dev.tessera.launcher.data.sortDrawerByName
 import dev.tessera.launcher.data.sortDrawerByUse
 import dev.tessera.launcher.data.updateApp
@@ -75,12 +77,15 @@ import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.TextPrompt
 import dev.tessera.launcher.ui.currentLocale
+import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.motion.Unfold
+import dev.tessera.launcher.ui.motion.rise
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
+import java.time.format.TextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.format.TextStyle
 
 private class ShortcutRow(val info: ShortcutInfo, val icon: ImageBitmap?)
 
@@ -91,10 +96,12 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
     val graph = context.graph
     val prefs = state.appPrefs[app.key]
     val drawer = state.drawers.firstOrNull { app.key in it.apps }
+    val shownDrawer = drawer?.takeIf { it in state.homeDrawers }
     val favourite = app.key in state.favourites
     var moving by remember { mutableStateOf(false) }
     var limiting by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var drawing by remember { mutableStateOf(false) }
 
     val shortcuts by produceState(emptyList<ShortcutRow>(), app.key) {
         value = withContext(Dispatchers.IO) { graph.apps.shortcuts(app).map { ShortcutRow(it, graph.apps.shortcutIcon(it)?.render(72)) } }
@@ -113,7 +120,7 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
                 Column {
                     Text(app.label, style = MaterialTheme.typography.titleLarge)
                     Text(
-                        listOfNotNull(if (app.isWork) "Work" else null, drawer?.name).joinToString(", "),
+                        listOfNotNull(if (app.isWork) "Work" else null, shownDrawer?.name).joinToString(", "),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -147,20 +154,20 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
             )
             if (favourite) ActionRow("Edit dock", Icons.Rounded.Edit, onClick = closing(onEditDock))
             ActionRow("Move to drawer", Icons.Rounded.Folder, onClick = { moving = !moving })
-            if (moving) {
+            Unfold(moving) {
                 FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
                     state.drawers.forEach { target ->
                         FilterChip(
                             target.id == drawer?.id,
                             closing { if (target.id != drawer?.id) actions.edit { it.moveApp(app.key, target.id) } },
-                            { Text(target.name) },
+                            { Text(if (target in state.homeDrawers) target.name else "No drawer") },
                         )
                     }
                 }
             }
             val limit = prefs?.limitMinutes ?: 0
             ActionRow("Daily limit", Icons.Rounded.HourglassBottom, if (limit > 0) formatDuration(limit * 60_000L) else "Off", onClick = { limiting = !limiting })
-            if (limiting) {
+            Unfold(limiting) { Column {
                 val allowed = remember { graph.usage.allowed() }
                 if (!allowed) {
                     Text(
@@ -179,10 +186,14 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
                         )
                     }
                 }
-            }
+            } }
             val viaDrawer = drawer?.locked == true
             LockRow("Lock app", prefs?.locked == true || viaDrawer, if (viaDrawer) "Locked with ${drawer.name}" else null, !viaDrawer) { locked ->
                 actions.edit { s -> s.updateApp(app.key) { it.copy(locked = locked) } }
+            }
+            ActionRow("Change icon", Icons.Rounded.Palette, onClick = { drawing = !drawing })
+            Unfold(drawing) {
+                GlyphPicker(prefs?.glyph, "Use the app's own icon", MaterialTheme.colorScheme.primary, { glyph -> actions.edit { s -> s.updateApp(app.key) { it.copy(glyph = glyph) } } })
             }
             ActionRow("Rename", Icons.Rounded.Edit, onClick = { renaming = true })
             ActionRow(
@@ -238,12 +249,13 @@ fun WeekChart(week: List<DayUsage>, modifier: Modifier = Modifier) {
         )
         Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(72.dp), Arrangement.spacedBy(6.dp), Alignment.Bottom) {
             week.forEach { day ->
+                val height by rise(day.millis.toFloat() / peak)
                 Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Bottom, Alignment.CenterHorizontally) {
                     Box(Modifier.weight(1f).fillMaxWidth(), Alignment.BottomCenter) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .fillMaxHeight((day.millis.toFloat() / peak).coerceAtLeast(0.03f))
+                                .fillMaxHeight(height.coerceAtLeast(0.03f))
                                 .background(
                                     if (day === today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
                                     RoundedCornerShape(4.dp),
@@ -265,16 +277,29 @@ fun WeekChart(week: List<DayUsage>, modifier: Modifier = Modifier) {
 fun DrawerSheet(id: String, state: LauncherState, onReorder: () -> Unit, onDismiss: () -> Unit) {
     val actions = LocalActions.current
     val drawer = state.drawers.firstOrNull { it.id == id } ?: return onDismiss()
-    val index = state.drawers.indexOf(drawer)
+    val index = state.homeDrawers.indexOf(drawer)
     val installed by LocalContext.current.graph.apps.installed.collectAsStateWithLifecycle()
     var renaming by remember { mutableStateOf(false) }
+    var drawing by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-            Text(drawer.name, Modifier.padding(horizontal = 14.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(52.dp).background(drawer.tint().copy(alpha = 0.2f), RoundedCornerShape(16.dp)), Alignment.Center) {
+                    GlyphIcon(drawer.shownGlyph, 34.dp, drawer.tint(), repeatAfter = 2_000)
+                }
+                Text(drawer.name, style = MaterialTheme.typography.titleLarge)
+            }
+            ActionRow("Icon and colour", Icons.Rounded.Palette, onClick = { drawing = !drawing })
+            Unfold(drawing) {
+                Column {
+                    ColourPicker(drawer.accent) { accent -> actions.edit { s -> s.updateDrawer(id) { it.copy(accent = accent) } } }
+                    GlyphPicker(drawer.glyph, "Choose from the name", drawer.tint(), { glyph -> actions.edit { s -> s.updateDrawer(id) { it.copy(glyph = glyph) } } })
+                }
+            }
             ActionRow("Rename", Icons.Rounded.Edit, onClick = { renaming = true })
             if (index > 0) ActionRow("Move up", Icons.Rounded.ArrowUpward, onClick = { actions.edit { it.shiftDrawer(id, -1) } })
-            if (index < state.drawers.lastIndex) ActionRow("Move down", Icons.Rounded.ArrowDownward, onClick = { actions.edit { it.shiftDrawer(id, 1) } })
-            if (state.drawers.size > 1) ActionRow("Reorder drawers", Icons.Rounded.SwapVert, onClick = {
+            if (index < state.homeDrawers.lastIndex) ActionRow("Move down", Icons.Rounded.ArrowDownward, onClick = { actions.edit { it.shiftDrawer(id, 1) } })
+            if (state.homeDrawers.size > 1) ActionRow("Reorder drawers", Icons.Rounded.SwapVert, onClick = {
                 onReorder()
                 onDismiss()
             })
@@ -295,7 +320,7 @@ fun DrawerSheet(id: String, state: LauncherState, onReorder: () -> Unit, onDismi
                 ActionRow(
                     "Delete drawer",
                     Icons.Rounded.Delete,
-                    if (drawer.apps.isEmpty()) null else "Its apps move to the app box",
+                    if (drawer.apps.isEmpty()) null else "Its apps stay in All apps",
                     tint = MaterialTheme.colorScheme.error,
                     onClick = {
                         actions.edit { it.deleteDrawer(id) }

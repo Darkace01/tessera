@@ -4,6 +4,13 @@ import android.content.Intent
 import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,12 +62,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.guard.Verdict
 import dev.tessera.launcher.notify.Conversation
 import dev.tessera.launcher.notify.Notice
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.motion.LocalMotion
+import dev.tessera.launcher.ui.motion.moving
 import kotlinx.coroutines.launch
 
 fun visibleConversations(all: Map<String, Conversation>, state: LauncherState, focused: Boolean): List<Conversation> =
@@ -82,9 +92,22 @@ fun ConversationsPane(state: LauncherState, focused: Boolean, contentPadding: Pa
     val open = visible.firstOrNull { it.id == openId }
 
     Box(modifier.fillMaxSize().padding(contentPadding)) {
-        when {
-            open != null -> Thread(open, state, onBack = { openId = null })
-            !connected && !graph.hub.allowed() -> Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        val screen = when {
+            open != null -> open.id
+            !connected && !graph.hub.allowed() -> ACCESS
+            else -> LIST
+        }
+        val enter = if (LocalMotion.current == Motion.Off) EnterTransition.None else fadeIn() + scaleIn(initialScale = 0.96f)
+        val exit = if (LocalMotion.current == Motion.Off) ExitTransition.None else fadeOut()
+        AnimatedContent(screen, transitionSpec = { enter togetherWith exit }, label = "conversations") { shown -> when (shown) {
+            !in setOf(ACCESS, LIST) -> {
+                val last = remember { arrayOf(open) }
+                (visible.firstOrNull { it.id == shown } ?: last[0])?.let {
+                    last[0] = it
+                    Thread(it, state, onBack = { openId = null })
+                }
+            }
+            ACCESS -> Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                 Text("Conversations", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
                 Text(
                     "See messages from every chat app in one list and reply without opening it. Tessera reads them from notifications, keeps them in memory only and never sends them anywhere.",
@@ -111,7 +134,7 @@ fun ConversationsPane(state: LauncherState, focused: Boolean, contentPadding: Pa
                     }
                 }
                 items(visible, key = { it.id }) { conversation ->
-                    ConversationRow(conversation, state, { openId = conversation.id }, { graph.hub.dismiss(conversation.id) }, Modifier.animateItem())
+                    ConversationRow(conversation, state, { openId = conversation.id }, { graph.hub.dismiss(conversation.id) }, moving())
                 }
                 if (notices.isNotEmpty()) {
                     item(key = "notices") {
@@ -120,12 +143,15 @@ fun ConversationsPane(state: LauncherState, focused: Boolean, contentPadding: Pa
                             TextButton({ graph.hub.clear(notices.map { it.key }) }) { Text("Clear all") }
                         }
                     }
-                    items(notices, key = { "notice:${it.key}" }) { notice -> NoticeRow(notice, state, Modifier.animateItem()) }
+                    items(notices, key = { "notice:${it.key}" }) { notice -> NoticeRow(notice, state, moving()) }
                 }
             }
-        }
+        } }
     }
 }
+
+private const val ACCESS = "access"
+private const val LIST = "list"
 
 fun visibleNotices(all: List<Notice>, state: LauncherState, focused: Boolean): List<Notice> =
     all.filter { it.packageName !in state.hiddenPackages && it.packageName !in state.lockedPackages && (!focused || it.packageName in state.focus.allowed) }

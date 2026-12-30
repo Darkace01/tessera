@@ -1,6 +1,9 @@
 package dev.tessera.launcher.ui.tiles
 
+import android.os.SystemClock
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,8 +34,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
@@ -39,7 +45,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
@@ -57,10 +62,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -69,10 +76,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -84,37 +91,52 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.Drawer
+import dev.tessera.launcher.data.DrawerPosition
+import dev.tessera.launcher.data.DrawerSide
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.addFavourite
 import dev.tessera.launcher.data.collapseAll
 import dev.tessera.launcher.data.moveApp
 import dev.tessera.launcher.data.removeFavourite
+import dev.tessera.launcher.data.shownGlyph
 import dev.tessera.launcher.data.suggestions
 import dev.tessera.launcher.data.updateDrawer
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.cards.rememberMinute
+import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.motion.Pop
+import dev.tessera.launcher.ui.motion.Swap
+import dev.tessera.launcher.ui.motion.appear
+import dev.tessera.launcher.ui.motion.glide
+import dev.tessera.launcher.ui.motion.moving
+import dev.tessera.launcher.ui.motion.pressable
+import dev.tessera.launcher.ui.motion.wiggle
 import dev.tessera.launcher.usage.formatDuration
-import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 @Stable
 class DrawerModel(val drawer: Drawer, val apps: List<AppEntry>)
@@ -131,7 +153,7 @@ fun tilesModel(state: LauncherState, installed: List<AppEntry>, focused: Boolean
     return TilesModel(
         entries = entries,
         favourites = state.favourites.mapNotNull(entries::get),
-        drawers = state.drawers.map { drawer -> DrawerModel(drawer, drawer.apps.mapNotNull(entries::get)) },
+        drawers = state.homeDrawers.map { drawer -> DrawerModel(drawer, drawer.apps.mapNotNull(entries::get)) },
     )
 }
 
@@ -191,7 +213,22 @@ fun TilesPane(
         if (settings.showSuggestions) state.suggestions(model.entries.values.filter { it.key !in state.favourites }, hour, 12) else emptyList()
     }
     val dockBottom = contentPadding.calculateBottomPadding()
-    val pullConnection = rememberPullConnection(onPullDown)
+    val anyOpen = state.homeDrawers.any { !it.collapsed && it.apps.isNotEmpty() }
+    val opened = remember { HashMap<String, Long>() }
+    val collapse: (Boolean) -> Unit = { closed ->
+        if (!closed) state.homeDrawers.forEach { if (it.collapsed) opened[it.id] = SystemClock.uptimeMillis() }
+        actions.edit { it.collapseAll(closed) }
+    }
+    val pullConnection = rememberPullConnection(grid, onAllApps) {
+        if (anyOpen && !focused) {
+            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+            collapse(true)
+        } else {
+            onPullDown()
+        }
+    }
+    val pinned = if (focused) 1 else (if (onGlance != null) 1 else 0) + (if (suggested.isNotEmpty()) 1 else 0)
+    val arrangement = remember(settings.drawerPosition, pinned) { DrawerArrangement(settings.drawerPosition, pinned) }
 
     LaunchedEffect(drag.dragging != null) {
         val edge = with(density) { 88.dp.toPx() }
@@ -214,7 +251,7 @@ fun TilesPane(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier
             .fillMaxSize()
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubleTap() }, onLongPress = { openSettings() }) }
@@ -222,9 +259,23 @@ fun TilesPane(
             .onPlaced { drag.pane = it }
             .tileDrag(drag),
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive((settings.iconSize + 28).dp),
+        val columns = (maxWidth / (settings.iconSize + 28).dp).toInt().coerceAtLeast(1)
+        val cell = with(density) { maxWidth.toPx() } / columns
+        val direction = LocalLayoutDirection.current
+        val gridDirection = if (settings.drawerSide == DrawerSide.Right) LayoutDirection.Rtl else direction
+        fun shift(index: Int, count: Int): Float {
+            if (settings.drawerSide != DrawerSide.Centre || index / columns < (count - 1) / columns) return 0f
+            return (columns - 1 - (count - 1) % columns) * cell / 2
+        }
+        drag.shift = { ref ->
+            val apps = currentModel.drawers.firstOrNull { it.drawer.id == ref.section }?.apps.orEmpty()
+            val index = apps.indexOfFirst { it.key == ref.key }
+            if (index < 0) 0f else shift(index, apps.size)
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides gridDirection) { LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
             state = grid,
+            verticalArrangement = arrangement,
             contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = dockBottom + dockHeight(settings) + 8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -250,9 +301,9 @@ fun TilesPane(
                     Tile(app, settings, badges[app.packageName] ?: 0, app.packageName in state.lockedPackages, false, 1f, { actions.launch(app, it) }, { onAppMenu(app) })
                 }
             } else {
-                if (onGlance != null) item(key = "glance", span = { GridItemSpan(maxLineSpan) }, contentType = "glance") { Glance(settings, onSettings, onGlance) }
+                if (onGlance != null) item(key = "glance", span = { GridItemSpan(maxLineSpan) }, contentType = "glance") { CompositionLocalProvider(LocalLayoutDirection provides direction) { Glance(settings, onSettings, onGlance) } }
                 if (suggested.isNotEmpty()) item(key = "suggested", span = { GridItemSpan(maxLineSpan) }, contentType = "suggested") { SuggestedRow(suggested, state, badges, onAppMenu) }
-                model.drawers.forEach { section ->
+                model.drawers.forEachIndexed { place, section ->
                     val drawer = section.drawer
                     val header = TileRef(drawer.id, null)
                     item(key = header.id, span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
@@ -261,26 +312,31 @@ fun TilesPane(
                             settings = settings,
                             used = section.apps.distinctBy { it.packageName }.sumOf { usage[it.packageName] ?: 0 },
                             targeted = drag.target == header,
-                            onToggle = { actions.edit { s -> s.updateDrawer(drawer.id) { it.copy(collapsed = !it.collapsed) } } },
+                            place = place,
+                            onToggle = {
+                                if (drawer.collapsed) opened[drawer.id] = SystemClock.uptimeMillis()
+                                actions.edit { s -> s.updateDrawer(drawer.id) { it.copy(collapsed = !it.collapsed) } }
+                            },
                             onMenu = { onDrawerMenu(drawer) },
-                            modifier = Modifier.animateItem(),
+                            modifier = moving(),
                         )
                     }
                     if (!drawer.collapsed) {
-                        items(section.apps, key = { TileRef(drawer.id, it.key).id }, contentType = { "tile" }) { app ->
+                        itemsIndexed(section.apps, key = { _, app -> TileRef(drawer.id, app.key).id }, contentType = { _, _ -> "tile" }) { index, app ->
                             val ref = TileRef(drawer.id, app.key)
                             Tile(
                                 app, settings, badges[app.packageName] ?: 0, app.packageName in state.lockedPackages,
                                 drag.target == ref && drag.dragging != ref, if (drag.dragging == ref) 0.25f else 1f,
                                 { actions.launch(app, it) },
                                 { drag.hold(ref) },
-                                Modifier.animateItem(),
+                                moving().graphicsLayer { translationX = shift(index, section.apps.size) }
+                                    .appear(index.coerceAtMost(16) * 18, remember { SystemClock.uptimeMillis() - (opened[drawer.id] ?: 0) < 600 }),
                             )
                         }
                     }
                 }
             }
-        }
+        } }
         Surface(
             Modifier.align(Alignment.BottomCenter).padding(bottom = dockBottom).widthIn(max = 620.dp).fillMaxWidth().height(dockHeight(settings)).pointerInput(Unit) {
                 var moved = 0f
@@ -294,16 +350,20 @@ fun TilesPane(
             shadowElevation = 3.dp,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (dockEditing) {
-                    IconButton(onAddToDock) { Icon(Icons.Rounded.Add, "Add apps to dock", tint = MaterialTheme.colorScheme.primary) }
-                } else {
-                    IconButton(onSearch) { Icon(Icons.Rounded.Search, "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Swap(dockEditing) { editing ->
+                    if (editing) {
+                        IconButton(onAddToDock) { Icon(Icons.Rounded.Add, "Add apps to dock", tint = MaterialTheme.colorScheme.primary) }
+                    } else {
+                        IconButton(onSearch) { Icon(Icons.Rounded.Search, "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                 }
                 Dock(model.favourites, settings, badges, state.lockedPackages, drag, dockEditing, actions::launch, onAddToDock, onAppMenu, { app -> actions.edit { it.removeFavourite(app.key) } }, Modifier.weight(1f))
-                if (dockEditing) {
-                    IconButton({ onDockEditing(false) }) { Icon(Icons.Rounded.Check, "Finish editing dock", tint = MaterialTheme.colorScheme.primary) }
-                } else {
-                    HomeMenu(focused, state.drawers.any { !it.collapsed }, onSettings, onAllApps, { onDockEditing(true) }, onNewDrawer, onFocus) { collapse -> actions.edit { it.collapseAll(collapse) } }
+                Swap(dockEditing) { editing ->
+                    if (editing) {
+                        IconButton({ onDockEditing(false) }) { Icon(Icons.Rounded.Check, "Finish editing dock", tint = MaterialTheme.colorScheme.primary) }
+                    } else {
+                        HomeMenu(focused, anyOpen, onSettings, onAllApps, { onDockEditing(true) }, onNewDrawer, onFocus, collapse)
+                    }
                 }
             }
         }
@@ -318,23 +378,47 @@ fun TilesPane(
     }
 }
 
+private class DrawerArrangement(private val position: DrawerPosition, private val pinned: Int) : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        val spare = (totalSize - sizes.sum()).coerceAtLeast(0)
+        val gap = when (position) {
+            DrawerPosition.Top -> 0
+            DrawerPosition.Centre -> spare / 2
+            DrawerPosition.Bottom -> spare
+        }
+        var at = 0
+        sizes.forEachIndexed { index, size ->
+            if (index == pinned) at += gap
+            outPositions[index] = at
+            at += size
+        }
+    }
+}
+
 @Composable
-fun rememberPullConnection(onPull: () -> Unit): NestedScrollConnection {
+fun rememberPullConnection(grid: LazyGridState, onPush: (() -> Unit)? = null, onPull: () -> Unit): NestedScrollConnection {
     val pull by rememberUpdatedState(onPull)
+    val push by rememberUpdatedState(onPush)
     val threshold = with(LocalDensity.current) { 72.dp.toPx() }
-    return remember(threshold) {
+    return remember(threshold, grid) {
         object : NestedScrollConnection {
             var pulled = 0f
+            var scrolled = 0f
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
-                pulled = if (consumed.y != 0f || available.y <= 0f) 0f else pulled + available.y
+                scrolled += abs(consumed.y)
+                pulled += available.y
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                val fire = pulled > threshold
+                val blocked = scrolled > threshold
+                val moved = if (blocked) 0f else pulled
                 pulled = 0f
-                if (fire) pull()
+                scrolled = 0f
+                val flick = if (blocked || abs(available.y) < threshold * 8 || moved * available.y < 0) 0f else available.y
+                val way = if (abs(moved) > threshold) moved else flick
+                if (way > 0 && !grid.canScrollBackward) pull() else if (way < 0 && !grid.canScrollForward) push?.invoke()
                 return Velocity.Zero
             }
         }
@@ -380,19 +464,19 @@ private fun Dock(
                 Arrangement.SpaceEvenly,
                 Alignment.CenterVertically,
             ) {
-                apps.forEach { app ->
+                apps.forEachIndexed { index, app ->
                     key(app.key) {
                         val ref = TileRef(FAVOURITES, app.key)
-                        Box(Modifier.width((settings.iconSize + 8).dp).onPlaced { drag.docked[app.key] = it }) {
+                        Box(Modifier.glide().width((settings.iconSize + 8).dp).onPlaced { drag.docked[app.key] = it }.wiggle(editing && drag.dragging != ref, index)) {
                             Tile(
                                 app, plain, if (editing) 0 else badges[app.packageName] ?: 0, app.packageName in lockedPackages,
                                 drag.target == ref && drag.dragging != ref, if (drag.dragging == ref) 0.25f else 1f,
                                 { if (editing) onAppMenu(app) else onLaunch(app, it) },
                                 { drag.hold(ref) },
                             )
-                            if (editing && drag.dragging != ref) {
+                            Pop(editing && drag.dragging != ref, Modifier.align(Alignment.TopEnd)) {
                                 Box(
-                                    Modifier.align(Alignment.TopEnd).size(30.dp).clip(CircleShape).clickable(onClickLabel = "Remove") { onRemove(app) }.semantics { contentDescription = "Remove ${app.label} from dock" },
+                                    Modifier.size(30.dp).clip(CircleShape).clickable(onClickLabel = "Remove") { onRemove(app) }.semantics { contentDescription = "Remove ${app.label} from dock" },
                                     Alignment.Center,
                                 ) {
                                     Icon(Icons.Rounded.Close, null, Modifier.size(20.dp).background(MaterialTheme.colorScheme.error, CircleShape).padding(3.dp), tint = MaterialTheme.colorScheme.onError)
@@ -452,27 +536,37 @@ private fun DrawerHeader(
     settings: Settings,
     used: Long,
     targeted: Boolean,
+    place: Int,
     onToggle: () -> Unit,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val drawer = section.drawer
-    val turn by animateFloatAsState(if (drawer.collapsed) -90f else 0f, label = "chevron")
+    val tint = drawer.tint()
+    val centred = settings.drawerSide == DrawerSide.Centre
+    val source = remember { MutableInteractionSource() }
+    val surface = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.92f else 1f)
+    val back by animateColorAsState(if (targeted) MaterialTheme.colorScheme.primaryContainer else surface, label = "drawer")
+    val chip by animateFloatAsState(if (drawer.collapsed) 0.13f else 0.3f, label = "chip")
     Row(
         modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
+            .pressable(source, 0.97f)
             .clip(MaterialTheme.shapes.medium)
-            .background(if (targeted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.92f else 1f))
-            .combinedClickable(onLongClick = onMenu, onClick = onToggle)
+            .background(back)
+            .combinedClickable(source, LocalIndication.current, onLongClick = onMenu, onClick = onToggle)
             .semantics { stateDescription = if (drawer.collapsed) "Collapsed" else "Expanded" }
-            .padding(start = 12.dp)
-            .heightIn(min = 48.dp),
+            .padding(start = 8.dp)
+            .heightIn(min = 50.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        if (centred) Box(Modifier.size(40.dp))
+        Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp, if (centred) Alignment.CenterHorizontally else Alignment.Start), Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).background(tint.copy(alpha = chip), RoundedCornerShape(11.dp)), Alignment.Center) {
+                GlyphIcon(drawer.shownGlyph, 23.dp, tint, trigger = drawer.collapsed, wait = place * 70, repeatAfter = 7_000)
+            }
             Text(
                 drawer.name,
                 Modifier.weight(1f, fill = false),
@@ -483,10 +577,10 @@ private fun DrawerHeader(
             )
             if (drawer.locked) Icon(Icons.Rounded.Lock, "Locked", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
         }
-        if (settings.showUsage && used >= 60_000) {
+        if (settings.showUsage && used >= 60_000 && !centred) {
             Text(formatDuration(used), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (drawer.collapsed) {
+        if (!centred) Pop(drawer.collapsed) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 section.apps.take(4).forEach { AppIcon(it, 22.dp, settings.iconPack, settings.iconStyle) }
             }
@@ -510,6 +604,9 @@ fun Tile(
     modifier: Modifier = Modifier,
 ) {
     val holder = remember { CoordinatesHolder() }
+    val source = remember { MutableInteractionSource() }
+    var lastBadge by remember { mutableIntStateOf(badge) }
+    if (badge > 0) lastBadge = badge
     val description = buildString {
         append(app.label)
         if (app.isWork) append(", work")
@@ -519,10 +616,13 @@ fun Tile(
     Column(
         modifier
             .fillMaxWidth()
+            .pressable(source, 0.88f)
             .alpha(opacity)
             .clip(MaterialTheme.shapes.medium)
             .then(if (targeted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else Modifier)
             .combinedClickable(
+                source,
+                LocalIndication.current,
                 onLongClick = onHold,
                 onClick = { onClick(holder.value?.takeIf { it.isAttached }?.boundsInWindow()) },
             )
@@ -533,7 +633,7 @@ fun Tile(
     ) {
         Box(Modifier.onPlaced { holder.value = it }) {
             AppIcon(app, settings.iconSize.dp, settings.iconPack, settings.iconStyle)
-            if (badge > 0 && settings.showBadges) Badge(badge, Modifier.align(Alignment.TopEnd))
+            Pop(badge > 0 && settings.showBadges, Modifier.align(Alignment.TopEnd)) { Badge(lastBadge) }
             if (locked) {
                 Icon(
                     Icons.Rounded.Lock,

@@ -3,6 +3,15 @@ package dev.tessera.launcher.weather
 import android.content.Context
 import dev.tessera.launcher.data.LauncherJson
 import dev.tessera.launcher.data.Place
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.LocalDate
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,23 +20,27 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import java.io.File
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Serializable
 data class DayForecast(val date: String, val code: Int, val high: Double, val low: Double, val rain: Int? = null)
 
 @Serializable
-data class Forecast(val place: Place, val fetchedAt: Long, val temperature: Double, val code: Int, val days: List<DayForecast>, val feelsLike: Double? = null, val humidity: Int? = null, val wind: Double? = null)
+data class HourForecast(val time: Long, val code: Int, val temperature: Double)
 
 @Serializable
-private data class ForecastResponse(val current: Current, val daily: Daily) {
+data class Forecast(val place: Place, val fetchedAt: Long, val temperature: Double, val code: Int, val days: List<DayForecast>, val feelsLike: Double? = null, val humidity: Int? = null, val wind: Double? = null, val hours: List<HourForecast> = emptyList())
+
+fun Forecast.nextHours(now: Long, count: Int): List<HourForecast> = hours.filter { it.time > now }.take(count)
+
+@Serializable
+private data class ForecastResponse(@SerialName("utc_offset_seconds") val offset: Long = 0, val current: Current, val daily: Daily, val hourly: Hourly = Hourly()) {
+    @Serializable
+    data class Hourly(
+        val time: List<Long> = emptyList(),
+        @SerialName("temperature_2m") val temperature: List<Double?> = emptyList(),
+        @SerialName("weather_code") val code: List<Int?> = emptyList(),
+    )
+
     @Serializable
     data class Current(
         @SerialName("temperature_2m") val temperature: Double,
@@ -39,7 +52,7 @@ private data class ForecastResponse(val current: Current, val daily: Daily) {
 
     @Serializable
     data class Daily(
-        val time: List<String>,
+        val time: List<Long>,
         @SerialName("weather_code") val code: List<Int?>,
         @SerialName("temperature_2m_max") val high: List<Double?>,
         @SerialName("temperature_2m_min") val low: List<Double?>,
@@ -72,14 +85,18 @@ class WeatherRepository(context: Context) {
             if (age in 0 until REFRESH_AFTER) return@withContext true
             runCatching {
                 val url = "https://api.open-meteo.com/v1/forecast?latitude=${coordinate(place.latitude)}&longitude=${coordinate(place.longitude)}" +
-                    "&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=5"
+                    "&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=temperature_2m,weather_code&timeformat=unixtime&timezone=auto&forecast_days=5"
                 val response = LauncherJson.decodeFromString(ForecastResponse.serializer(), get(url))
-                val days = response.daily.time.mapIndexedNotNull { i, date ->
+                val days = response.daily.time.mapIndexedNotNull { i, start ->
+                    val date = LocalDate.ofEpochDay(Math.floorDiv(start + response.offset, 86_400L)).toString()
                     val high = response.daily.high.getOrNull(i) ?: return@mapIndexedNotNull null
                     val low = response.daily.low.getOrNull(i) ?: return@mapIndexedNotNull null
                     DayForecast(date, response.daily.code.getOrNull(i) ?: 0, high, low, response.daily.rain.getOrNull(i))
                 }
-                val next = Forecast(place, System.currentTimeMillis(), response.current.temperature, response.current.code, days, response.current.feelsLike, response.current.humidity, response.current.wind)
+                val hours = response.hourly.time.mapIndexedNotNull { i, start ->
+                    response.hourly.temperature.getOrNull(i)?.let { HourForecast(start * 1_000, response.hourly.code.getOrNull(i) ?: 0, it) }
+                }.take(48)
+                val next = Forecast(place, System.currentTimeMillis(), response.current.temperature, response.current.code, days, response.current.feelsLike, response.current.humidity, response.current.wind, hours)
                 mutable.value = next
                 cache.writeText(LauncherJson.encodeToString(Forecast.serializer(), next))
             }.isSuccess

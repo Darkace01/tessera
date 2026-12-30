@@ -14,16 +14,19 @@ import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material3.AlertDialog
@@ -51,10 +54,10 @@ import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.LocalActions
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 private class ProviderRow(val info: AppWidgetProviderInfo, val app: String, val label: String)
 
@@ -80,6 +83,9 @@ fun AddCardSheet(state: LauncherState, onDismiss: () -> Unit) {
             item { Text("Add card", Modifier.padding(horizontal = 14.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge) }
             item { ActionRow("Note", Icons.AutoMirrored.Rounded.StickyNote2, onClick = { add { Card.Note(it) } }) }
             item { ActionRow("Tasks", Icons.Rounded.CheckBox, onClick = { add { Card.Tasks(it) } }) }
+            item { ActionRow("Habits", Icons.Rounded.EventRepeat, "Tick off days and keep a streak", onClick = { add { Card.Habits(it) } }) }
+            if (state.cards.none { it is Card.Breathe }) item { ActionRow("Breathe", Icons.Rounded.SelfImprovement, "A short breathing exercise", onClick = { add { Card.Breathe(it) } }) }
+            if (state.cards.none { it is Card.Battery }) item { ActionRow("Battery", Icons.Rounded.BatteryChargingFull, onClick = { add { Card.Battery(it) } }) }
             item { ActionRow("Countdown", Icons.Rounded.Event, onClick = { countdown = true }) }
             if (state.cards.none { it is Card.Clock }) item { ActionRow("Clock", Icons.Rounded.Schedule, onClick = { add { Card.Clock(it) } }) }
             if (state.cards.none { it is Card.Weather }) item { ActionRow("Weather", Icons.Rounded.Cloud, onClick = { add { Card.Weather(it) } }) }

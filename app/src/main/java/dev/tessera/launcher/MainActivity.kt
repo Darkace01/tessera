@@ -48,14 +48,15 @@ import dev.tessera.launcher.ui.Actions
 import dev.tessera.launcher.ui.Hinge
 import dev.tessera.launcher.ui.Home
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.LocalAppGlyphs
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.theme.TesseraTheme
 import dev.tessera.launcher.ui.theme.isDark
+import java.time.LocalTime
+import java.util.UUID
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import java.time.LocalTime
-import java.util.UUID
 
 class MainActivity : FragmentActivity(), Actions {
     private val homePresses = MutableSharedFlow<Unit>(0, 1, BufferOverflow.DROP_OLDEST)
@@ -88,7 +89,7 @@ class MainActivity : FragmentActivity(), Actions {
         setContent {
             val state by graph.store.state.collectAsStateWithLifecycle()
             val current = state ?: return@setContent
-            TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale) {
+            TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale, current.settings.motion) {
                 val dark = isDark(current.settings.theme)
                 val view = LocalView.current
                 LaunchedEffect(dark) {
@@ -107,7 +108,7 @@ class MainActivity : FragmentActivity(), Actions {
                 val background = MaterialTheme.colorScheme.background.toArgb()
                 LaunchedEffect(wallpaper, background) { applyWallpaper(wallpaper, background) }
                 val actions = remember { this@MainActivity as Actions }
-                CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides wallpaper) { Home(current, hinge, homePresses, snackbar) }
+                CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides wallpaper, LocalAppGlyphs provides current.glyphs) { Home(current, hinge, homePresses, snackbar) }
             }
         }
     }

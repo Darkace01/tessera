@@ -1,5 +1,6 @@
 package dev.tessera.launcher.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,10 +28,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -43,17 +47,31 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tessera.launcher.data.AppEntry
+import dev.tessera.launcher.data.Glyph
 import dev.tessera.launcher.data.IconStyle
+import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.graph
+import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.motion.LocalMotion
 import java.util.Locale
 
 private val Greyscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
+val LocalAppGlyphs = compositionLocalOf { emptyMap<String, Glyph>() }
 
 @Composable
 fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
 
 @Composable
 fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modifier: Modifier = Modifier) {
+    LocalAppGlyphs.current[entry.key]?.let { glyph ->
+        val colors = MaterialTheme.colorScheme
+        val framed = style == IconStyle.Mono || style == IconStyle.Colour
+        Box(modifier.size(size).then(if (framed) Modifier.background(colors.surfaceContainerHighest, RoundedCornerShape(28)) else Modifier), Alignment.Center) {
+            GlyphIcon(glyph, size * (if (framed) 0.62f else 0.76f), colors.onBackground, onAppear = false)
+        }
+        return
+    }
     val icons = LocalContext.current.graph.icons
     val version by icons.version.collectAsStateWithLifecycle()
     val pixels = with(LocalDensity.current) { size.roundToPx() }
@@ -62,11 +80,13 @@ fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modi
         value = icons.cached(entry, iconPack, pixels, mask) ?: icons.load(entry, iconPack, pixels, mask) ?: value
     }
     val icon = loaded
+    val instant = remember { icon != null }
+    val shown by animateFloatAsState(if (icon != null || instant || LocalMotion.current == Motion.Off) 1f else 0.4f, label = "icon")
     val colors = MaterialTheme.colorScheme
     when {
         icon == null -> Box(modifier.size(size).padding(size / 6).clip(CircleShape).background(colors.surfaceVariant))
         icon.isMask -> Box(
-            modifier.size(size).then(if (style == IconStyle.Mono) Modifier.background(colors.surfaceContainerHighest, RoundedCornerShape(28)) else Modifier),
+            modifier.size(size).alpha(shown).then(if (style == IconStyle.Mono) Modifier.background(colors.surfaceContainerHighest, RoundedCornerShape(28)) else Modifier),
             Alignment.Center,
         ) {
             Image(icon.bitmap, null, Modifier.size(size * (if (style == IconStyle.Mono) 0.56f else 0.7f)), colorFilter = ColorFilter.tint(colors.onBackground))
@@ -77,7 +97,7 @@ fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modi
                 tint = colors.primary,
             )
         }
-        else -> Image(icon.bitmap, null, modifier.size(size), colorFilter = if (style == IconStyle.Colour) null else Greyscale)
+        else -> Image(icon.bitmap, null, modifier.size(size).alpha(shown), colorFilter = if (style == IconStyle.Colour) null else Greyscale)
     }
 }
 

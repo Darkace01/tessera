@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,10 +69,13 @@ import dev.tessera.launcher.apps.IconPackInfo
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.AppFont
 import dev.tessera.launcher.data.ClockStyle
+import dev.tessera.launcher.data.DrawerPosition
+import dev.tessera.launcher.data.DrawerSide
 import dev.tessera.launcher.data.HourFormat
 import dev.tessera.launcher.data.IconStyle
 import dev.tessera.launcher.data.LauncherJson
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.SwipeDownAction
 import dev.tessera.launcher.data.ThemeMode
@@ -89,19 +93,20 @@ import dev.tessera.launcher.ui.theme.Accents
 import dev.tessera.launcher.ui.theme.WALLPAPER_ACCENT
 import dev.tessera.launcher.ui.theme.family
 import dev.tessera.launcher.ui.theme.isDark
+import java.time.LocalDate
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import kotlin.math.roundToInt
 
 @Composable
-fun FullPane(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun FullPane(title: String, onBack: () -> Unit, buttons: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onBackground) }
-                Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+                buttons()
             }
             content()
         }
@@ -181,6 +186,20 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onBack: () -> Uni
                 }
             }
             Toggle("Hide the status bar", settings.hideStatusBar, "Shows Wi-Fi and battery in its place") { on -> set { it.copy(hideStatusBar = on) } }
+            Text("Animations", Modifier.padding(start = 14.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
+            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
+                Motion.entries.forEach { motion -> FilterChip(settings.motion == motion, { set { it.copy(motion = motion) } }, { Text(motion.title) }) }
+            }
+            Text(
+                when (settings.motion) {
+                    Motion.Lively -> "Drawer icons move by themselves now and then."
+                    Motion.Gentle -> "Things move only when you use them."
+                    Motion.Off -> "Nothing moves."
+                },
+                Modifier.padding(horizontal = 14.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Text("Icons", Modifier.padding(start = 14.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
             FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
                 IconStyle.entries.forEach { style -> FilterChip(settings.iconStyle == style, { set { it.copy(iconStyle = style) } }, { Text(style.title) }) }
@@ -216,8 +235,19 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onBack: () -> Uni
             }
             Toggle("Show seconds", settings.showSeconds) { on -> set { it.copy(showSeconds = on) } }
 
+            Section("Drawers")
+            Text("Position", Modifier.padding(start = 14.dp, top = 4.dp), color = MaterialTheme.colorScheme.onSurface)
+            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
+                DrawerPosition.entries.forEach { position -> FilterChip(settings.drawerPosition == position, { set { it.copy(drawerPosition = position) } }, { Text(position.title) }) }
+            }
+            Text("Side", Modifier.padding(start = 14.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurface)
+            FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
+                DrawerSide.entries.forEach { side -> FilterChip(settings.drawerSide == side, { set { it.copy(drawerSide = side) } }, { Text(side.title) }) }
+            }
+            Toggle("Show the app box", settings.showAppBox, "A drawer for apps that aren't in any other. They're always in All apps.") { on -> set { it.copy(showAppBox = on) } }
+
             Section("Apps")
-            Toggle("Sort new apps into drawers", settings.autoSort, "Otherwise they go to the app box") { on -> set { it.copy(autoSort = on) } }
+            Toggle("Sort new apps into drawers", settings.autoSort, "Otherwise you'll find them in All apps") { on -> set { it.copy(autoSort = on) } }
             ActionRow("Sort all apps again", detail = "Replaces your current drawers", onClick = { confirmSort = true })
             Toggle("Time and weather above apps", settings.showGlance) { on -> set { it.copy(showGlance = on) } }
             Toggle("Suggested apps", settings.showSuggestions, "What you usually open at this time of day") { on -> set { it.copy(showSuggestions = on) } }
@@ -228,7 +258,7 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onBack: () -> Uni
             })
 
             Section("Gestures")
-            Text("Pull down on your apps to open", Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+            Text("Swipe up for all apps. Swipe down to close your drawers. When they're closed, swipe down opens:", Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
             FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
                 SwipeDownAction.entries.forEach { action -> FilterChip(settings.swipeDown == action, { set { it.copy(swipeDown = action) } }, { Text(action.name) }) }
             }

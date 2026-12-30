@@ -27,6 +27,7 @@ import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.motion.rise
 import dev.tessera.launcher.ui.tiles.WeekChart
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
@@ -69,7 +70,8 @@ fun UsageScreen(state: LauncherState, onBack: () -> Unit) {
                             Text(app.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(formatDuration(time), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        LinearProgressIndicator({ time.toFloat() / peak }, Modifier.fillMaxWidth(), drawStopIndicator = {})
+                        val share by rise(time.toFloat() / peak)
+                        LinearProgressIndicator({ share }, Modifier.fillMaxWidth(), drawStopIndicator = {})
                     }
                 }
             }

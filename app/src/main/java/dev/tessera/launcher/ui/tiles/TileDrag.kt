@@ -43,6 +43,7 @@ class TileDragState(private val grid: LazyGridState) {
     internal var armed: TileRef? = null
     internal var pane: LayoutCoordinates? = null
     internal var dock: LayoutCoordinates? = null
+    internal var shift: (TileRef) -> Float = { 0f }
     internal val docked = HashMap<String, LayoutCoordinates>()
     lateinit var onDrop: (TileRef, TileRef) -> Unit
     lateinit var onHold: (TileRef) -> Unit
@@ -97,7 +98,8 @@ class TileDragState(private val grid: LazyGridState) {
     private fun hit(at: Offset): LazyGridItemInfo? {
         val y = at.y + grid.layoutInfo.viewportStartOffset
         return grid.layoutInfo.visibleItemsInfo.firstOrNull {
-            at.x >= it.offset.x && at.x < it.offset.x + it.size.width && y >= it.offset.y && y < it.offset.y + it.size.height
+            val x = at.x - (TileRef.parse(it.key)?.let(shift) ?: 0f)
+            x >= it.offset.x && x < it.offset.x + it.size.width && y >= it.offset.y && y < it.offset.y + it.size.height
         }
     }
 }

@@ -1,11 +1,22 @@
 package dev.tessera.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,7 +48,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -44,25 +55,33 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.SwipeDownAction
 import dev.tessera.launcher.data.addDrawer
 import dev.tessera.launcher.data.orderCards
 import dev.tessera.launcher.data.orderDrawers
+import dev.tessera.launcher.data.shownGlyph
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.guard.GuardService
 import dev.tessera.launcher.ui.cards.CardsPane
@@ -70,6 +89,10 @@ import dev.tessera.launcher.ui.cards.NoteScreen
 import dev.tessera.launcher.ui.cards.rememberMinute
 import dev.tessera.launcher.ui.cards.title
 import dev.tessera.launcher.ui.conversations.ConversationsPane
+import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.motion.LocalPaneActive
+import dev.tessera.launcher.ui.motion.appear
+import dev.tessera.launcher.ui.motion.lively
 import dev.tessera.launcher.ui.search.SearchOverlay
 import dev.tessera.launcher.ui.settings.FocusScreen
 import dev.tessera.launcher.ui.settings.HiddenAppsScreen
@@ -82,8 +105,12 @@ import dev.tessera.launcher.ui.tiles.DockEditor
 import dev.tessera.launcher.ui.tiles.DrawerSheet
 import dev.tessera.launcher.ui.tiles.TilesPane
 import dev.tessera.launcher.ui.tiles.tilesModel
+import dev.tessera.launcher.ui.tiles.tint
+import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 
 @Composable
 fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar: SnackbarHostState) {
@@ -95,7 +122,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
     val usage by graph.usage.today.collectAsStateWithLifecycle()
     val now = rememberMinute()
     val focused = state.focus.isActive(now)
-    val model = remember(state.drawers, state.favourites, state.appPrefs, state.focus, installed, focused) { tilesModel(state, installed, focused) }
+    val model = remember(state.homeDrawers, state.favourites, state.appPrefs, state.focus, installed, focused) { tilesModel(state, installed, focused) }
 
     var overlay by rememberSaveable { mutableStateOf(Overlay.None) }
     var menuFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -110,6 +137,14 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
     LaunchedEffect(overlay) { if (overlay != Overlay.Note) openNote = null }
     val pager = rememberPagerState(Space.Tiles.ordinal) { Space.entries.size }
     val grid = rememberLazyGridState()
+    LaunchedEffect(pager) {
+        snapshotFlow { !pager.isScrollInProgress && pager.currentPageOffsetFraction != 0f }.collectLatest { stranded ->
+            if (stranded) {
+                delay(400)
+                pager.scrollToPage(pager.currentPage)
+            }
+        }
+    }
 
     LaunchedEffect(now / 60_000) { graph.usage.refresh() }
     LaunchedEffect(homePresses) {
@@ -136,6 +171,17 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
         }
         if (pager.currentPage != Space.Tiles.ordinal) scope.launch { pager.animateScrollToPage(Space.Tiles.ordinal) }
     }
+
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    val still = state.settings.motion == Motion.Off
+    val depth by animateFloatAsState(if (overlay == Overlay.None || still) 1f else 0.94f, lively(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "depth")
+    val slide = lively<IntOffset>(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
+    val rising: (Int) -> EnterTransition = { part -> if (still) EnterTransition.None else fadeIn() + slideInVertically(slide) { it / part } }
+    val sinking: (Int) -> ExitTransition = { part -> if (still) ExitTransition.None else fadeOut() + slideOutVertically(slide) { it / part } }
 
     val background = MaterialTheme.colorScheme.background
     val scrim = if (state.settings.showWallpaper) Modifier.background(background.copy(alpha = state.settings.wallpaperDim)) else Modifier
@@ -188,13 +234,26 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
             if (space == Space.Cards) CardsPane(state, clear, openNote, open) else ConversationsPane(state, focused, clear)
         }
 
-        Box(Modifier.fillMaxSize().windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))) {
+        CompositionLocalProvider(LocalPaneActive provides (resumed && overlay == Overlay.None)) { Box(Modifier.fillMaxSize().graphicsLayer {
+            scaleX = depth
+            scaleY = depth
+        }.windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))) {
             when (layout) {
                 PaneLayout.Pager -> HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { page ->
                     val space = Space.entries[page]
                     val padding = PaddingValues(top = top, bottom = bottom + EDGE)
-                    Box(Modifier.fillMaxSize().padding(horizontal = 10.dp).then(if (space == Space.Tiles) Modifier else Modifier.imePadding())) {
-                        if (space == Space.Tiles) tiles(Modifier, padding) else sidePane(space, padding)
+                    val front by remember { derivedStateOf { pager.currentPage == page } }
+                    CompositionLocalProvider(LocalPaneActive provides (LocalPaneActive.current && front)) {
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val away = if (still) 0f else abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                                alpha = 1 - away * 0.6f
+                                scaleX = 1 - away * 0.1f
+                                scaleY = scaleX
+                            }.padding(horizontal = 10.dp).then(if (space == Space.Tiles) Modifier else Modifier.imePadding()),
+                        ) {
+                            if (space == Space.Tiles) tiles(Modifier, padding) else sidePane(space, padding)
+                        }
                     }
                 }
                 is PaneLayout.SideBySide -> Row(Modifier.fillMaxSize()) {
@@ -214,21 +273,29 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                     Box(Modifier.width(layout.side.dp).padding(start = 8.dp, end = 16.dp).imePadding()) { sidePane(Space.Conversations, padding) }
                 }
             }
-        }
+        } }
 
         if (state.settings.hideStatusBar && LocalWindowInfo.current.isWindowFocused) StatusStrip(strip)
 
-        AnimatedVisibility(overlay == Overlay.Search, enter = fadeIn() + slideInVertically { it / 12 }, exit = fadeOut() + slideOutVertically { it / 12 }) {
+        AnimatedVisibility(overlay == Overlay.Search, enter = rising(12), exit = sinking(12)) {
             SearchOverlay(state, model.entries, focused, badges, { menuFor = it.key }) { overlay = Overlay.None }
         }
-        AnimatedVisibility(overlay == Overlay.All, enter = fadeIn() + slideInVertically { it / 4 }, exit = fadeOut() + slideOutVertically { it / 4 }) {
-            AllApps(state, model, badges, { menuFor = it.key }) { overlay = Overlay.None }
+        AnimatedVisibility(overlay == Overlay.All, enter = rising(2), exit = sinking(2)) {
+            AllApps(state, model, badges, { menuFor = it.key }, { overlay = Overlay.Search }) { overlay = Overlay.None }
         }
         val paged = overlay != Overlay.None && overlay != Overlay.Search && overlay != Overlay.All
-        AnimatedVisibility(paged, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(paged, enter = if (still) EnterTransition.None else fadeIn() + scaleIn(lively(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium), 0.92f), exit = if (still) ExitTransition.None else fadeOut() + scaleOut(targetScale = 0.92f)) {
             val shown = remember { mutableStateOf(overlay) }
             if (paged) shown.value = overlay
-            when (shown.value) {
+            AnimatedContent(
+                shown.value,
+                transitionSpec = {
+                    val way = if (targetState == Overlay.Hidden) 1 else -1
+                    if (still) EnterTransition.None togetherWith ExitTransition.None
+                    else (slideInHorizontally(slide) { way * it / 3 } + fadeIn()) togetherWith (slideOutHorizontally(slide) { -way * it / 3 } + fadeOut())
+                },
+                label = "screens",
+            ) { screen -> when (screen) {
                 Overlay.Settings -> SettingsScreen(state, { overlay = Overlay.Hidden }) { overlay = Overlay.None }
                 Overlay.Focus -> FocusScreen(state, installed) { overlay = Overlay.None }
                 Overlay.Dock -> DockEditor(state, model) { overlay = Overlay.None }
@@ -237,11 +304,13 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                     val shownNote = remember { openNote }
                     state.cards.firstOrNull { it.id == shownNote }?.let { card -> if (card is Card.Note) NoteScreen(card) { overlay = Overlay.None } }
                 }
-                Overlay.Drawers -> ReorderScreen("Drawer order", remember(state.drawers) { state.drawers.map { it.id to it.name } }, { ids -> actions.edit { it.orderDrawers(ids) } }) { overlay = Overlay.None }
+                Overlay.Drawers -> ReorderScreen("Drawer order", remember(state.homeDrawers) { state.homeDrawers.map { it.id to it.name } }, { ids -> actions.edit { it.orderDrawers(ids) } }, { id ->
+                    state.homeDrawers.firstOrNull { it.id == id }?.let { GlyphIcon(it.shownGlyph, 26.dp, it.tint(), Modifier.padding(start = 16.dp)) }
+                }) { overlay = Overlay.None }
                 Overlay.Cards -> ReorderScreen("Card order", remember(state.cards) { state.cards.map { it.id to it.title } }, { ids -> actions.edit { it.orderCards(ids) } }) { overlay = Overlay.None }
                 Overlay.Hidden -> HiddenAppsScreen(state, installed) { overlay = Overlay.Settings }
                 else -> Unit
-            }
+            } }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 96.dp).widthIn(max = 480.dp).imePadding())
         if (!state.onboarded) Welcome()
@@ -272,25 +341,33 @@ private fun SidePager(modifier: Modifier, padding: PaddingValues, pane: @Composa
 private fun Welcome() {
     val actions = LocalActions.current
     val done = { actions.edit { it.copy(onboarded = true) } }
+    val ink = MaterialTheme.colorScheme.onBackground
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(enabled = false) {}.windowInsetsPadding(WindowInsets.safeDrawing),
         Alignment.Center,
     ) {
         Column(Modifier.widthIn(max = 420.dp).padding(28.dp), Arrangement.spacedBy(16.dp)) {
-            Text("A calmer home screen", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+            Box(Modifier.size(96.dp)) {
+                listOf(listOf(0, 0, 58, 26), listOf(0, 34, 26, 62), listOf(66, 0, 30, 31), listOf(34, 39, 62, 57)).forEachIndexed { index, (x, y, width, height) ->
+                    Box(Modifier.offset(x.dp, y.dp).appear(index * 130).size(width.dp, height.dp).background(if (index == 2) MaterialTheme.colorScheme.primary else ink))
+                }
+            }
+            Text("A calmer home screen", Modifier.appear(550), style = MaterialTheme.typography.headlineLarge, color = ink)
             Text(
-                "Your apps are already sorted into drawers. Swipe left or right for cards and conversations. Swipe up on the dock for every app from A to Z.",
+                "Your apps are already sorted into drawers. Swipe up for every app, and swipe down to close your drawers. Swipe left or right for conversations and cards.",
+                Modifier.appear(650),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "Touch and hold any app to move, lock, limit or hide it. No ads, no account, no tracking.",
+                "Touch and hold any app or drawer to change it. No ads, no account, no tracking.",
+                Modifier.appear(750),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button({
                 done()
                 actions.becomeDefault()
-            }, Modifier.fillMaxWidth()) { Text("Make it my home app") }
-            TextButton(done, Modifier.fillMaxWidth()) { Text("Look around first") }
+            }, Modifier.appear(850).fillMaxWidth()) { Text("Make it my home app") }
+            TextButton(done, Modifier.appear(900).fillMaxWidth()) { Text("Look around first") }
         }
     }
 }

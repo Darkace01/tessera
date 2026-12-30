@@ -82,8 +82,11 @@ private fun LauncherState.keepLocks(drawers: List<Drawer>): LauncherState =
 
 val DrawerCategory.drawerId get() = if (this == DrawerCategory.Other) APP_BOX_ID else "auto:$name"
 
-fun LauncherState.autoSortAll(installed: List<AppEntry>): LauncherState =
-    keepLocks(drawers).copy(drawers = emptyList(), settings = settings.copy(autoSort = true)).reconcile(installed)
+fun LauncherState.autoSortAll(installed: List<AppEntry>): LauncherState {
+    val looks = drawers.associateBy { it.id }
+    val sorted = keepLocks(drawers).copy(drawers = emptyList(), settings = settings.copy(autoSort = true)).reconcile(installed)
+    return sorted.copy(drawers = sorted.drawers.map { it.copy(glyph = looks[it.id]?.glyph, accent = looks[it.id]?.accent) })
+}
 
 fun LauncherState.moveApp(key: String, drawerId: String, before: String? = null): LauncherState {
     val target = drawers.firstOrNull { it.id == drawerId } ?: return this
@@ -154,10 +157,12 @@ fun LauncherState.updateDrawer(id: String, change: (Drawer) -> Drawer): Launcher
     copy(drawers = drawers.map { if (it.id == id) change(it) else it })
 
 fun LauncherState.shiftDrawer(id: String, offset: Int): LauncherState {
-    val from = drawers.indexOfFirst { it.id == id }
+    val ids = homeDrawers.map { it.id }.toMutableList()
+    val from = ids.indexOf(id)
     val to = from + offset
-    if (from < 0 || to !in drawers.indices) return this
-    return copy(drawers = drawers.toMutableList().apply { add(to, removeAt(from)) })
+    if (from < 0 || to !in ids.indices) return this
+    ids.add(to, ids.removeAt(from))
+    return orderDrawers(ids)
 }
 
 fun LauncherState.deleteDrawer(id: String): LauncherState {

@@ -13,10 +13,13 @@ import android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
 import android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
 import android.provider.Settings.ACTION_WIFI_SETTINGS
 import android.provider.Settings.Panel
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,13 +66,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.tessera.launcher.apps.render
+import dev.tessera.launcher.data.BREAK_MILLIS
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.PinnedShortcut
 import dev.tessera.launcher.data.TimerState
+import dev.tessera.launcher.data.WORK_MILLIS
 import dev.tessera.launcher.data.togglePin
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.guard.Verdict
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.motion.pressable
+import dev.tessera.launcher.ui.motion.rise
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,6 +115,9 @@ fun TimerCard(timer: TimerState) {
                 }
             }) { Text(if (timer.running) "Pause" else "Start") }
         }
+        val total = if (timer.resting) BREAK_MILLIS else WORK_MILLIS
+        val left by rise((timer.remaining(now).toFloat() / total).coerceIn(0f, 1f))
+        LinearProgressIndicator({ left }, Modifier.fillMaxWidth(), drawStopIndicator = {})
         Quiet("25 minutes of work, then a 5 minute break.")
     }
 }
@@ -144,13 +155,15 @@ fun TogglesCard() {
 @Composable
 private fun RowScope.Control(label: String, icon: ImageVector, on: Boolean?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val fill by animateColorAsState(if (on == true) colors.primary else colors.surfaceContainerHighest, label = "control")
     Column(
-        Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable(role = if (on == null) Role.Button else Role.Switch, onClick = onClick)
+        Modifier.weight(1f).pressable(source, 0.88f).clip(MaterialTheme.shapes.medium).clickable(source, LocalIndication.current, role = if (on == null) Role.Button else Role.Switch, onClick = onClick)
             .semantics(mergeDescendants = true) { if (on != null) stateDescription = if (on) "On" else "Off" }.padding(vertical = 6.dp),
         Arrangement.spacedBy(6.dp),
         Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(48.dp).background(if (on == true) colors.primary else colors.surfaceContainerHighest, CircleShape), Alignment.Center) {
+        Box(Modifier.size(48.dp).background(fill, CircleShape), Alignment.Center) {
             Icon(icon, null, tint = if (on == true) colors.onPrimary else colors.onSurface)
         }
         Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2)

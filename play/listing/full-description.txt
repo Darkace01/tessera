@@ -3,13 +3,16 @@ Tessera is a home screen built around focus. Your apps are sorted into drawers, 
 APPS
 • Apps sort themselves into drawers you can rename, reorder and lock
 • Edit your dock in place: touch and hold, then add, remove or drag
-• Swipe up on the dock for every app from A to Z
+• Give each drawer its own animated icon and colour
+• Line drawers up at the top, centre or bottom, to the left, centre or right
+• Swipe up for every app from A to Z, swipe down to close your drawers
 • Suggestions for this time of day
 • Search apps, contacts and settings, do sums and convert units
 • Pin shortcuts such as "New message"
 
 CARDS
-• Weather, calendar, music, tasks, notes and countdowns
+• Hourly weather, calendar, music, tasks, notes and countdowns
+• Habits with streaks, a breathing exercise and your battery
 • Work timer with breaks
 • Torch, Wi-Fi, Bluetooth and Do not disturb
 • Your own widgets, resized to fit
@@ -26,7 +29,8 @@ FOCUS
 
 YOUR STYLE
 • Seven clocks and six themes
-• Line, black and white, grey or colour icons, and icon packs
+• Line, black and white, grey or colour icons, icon packs, or your own pick for any app
+• Animations throughout: lively, gentle or off
 • Choose the font, text size and icon size
 
 EVERY SCREEN

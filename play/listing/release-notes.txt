@@ -1,1 +1,5 @@
-First release: sorted drawers, an editable dock, cards, conversations, focus hours, and layouts for foldables and tablets.
+• Animated icons and colours for your drawers, and your own icon for any app
+• Animations across the app: lively, gentle or off
+• Swipe down to close all drawers, swipe up for every app
+• Place drawers at the top, centre or bottom, left, centre or right
+• New cards: habits, breathing and battery, plus hourly weather

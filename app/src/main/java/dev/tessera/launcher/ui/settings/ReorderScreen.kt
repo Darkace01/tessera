@@ -37,11 +37,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.tessera.launcher.ui.motion.glide
 
 fun <T> List<T>.moved(from: Int, to: Int): List<T> = if (from !in indices || to !in indices) this else toMutableList().apply { add(to, removeAt(from)) }
 
 @Composable
-fun ReorderScreen(title: String, rows: List<Pair<String, String>>, onOrder: (List<String>) -> Unit, onBack: () -> Unit) {
+fun ReorderScreen(title: String, rows: List<Pair<String, String>>, onOrder: (List<String>) -> Unit, leading: @Composable (String) -> Unit = {}, onBack: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val step = with(LocalDensity.current) { ROW.toPx() }
     var order by remember(rows) { mutableStateOf(rows) }
@@ -63,9 +64,10 @@ fun ReorderScreen(title: String, rows: List<Pair<String, String>>, onOrder: (Lis
                     val dragged = held == id
                     Row(
                         Modifier
+                            .zIndex(if (dragged) 1f else 0f)
+                            .glide(!dragged)
                             .fillMaxWidth()
                             .height(ROW)
-                            .zIndex(if (dragged) 1f else 0f)
                             .graphicsLayer { translationY = if (dragged) offset else 0f }
                             .padding(vertical = 3.dp)
                             .background(if (dragged) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
@@ -76,6 +78,7 @@ fun ReorderScreen(title: String, rows: List<Pair<String, String>>, onOrder: (Lis
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        leading(id)
                         Text(name, Modifier.weight(1f).padding(start = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                         Box(
                             Modifier.size(56.dp).pointerInput(id) {

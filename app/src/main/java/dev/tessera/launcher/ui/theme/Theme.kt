@@ -1,8 +1,11 @@
 package dev.tessera.launcher.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -22,7 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tessera.launcher.data.AppFont
+import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.ThemeMode
+import dev.tessera.launcher.ui.motion.LocalMotion
 
 data class Accent(val name: String, val onDark: Color, val onLight: Color)
 
@@ -44,7 +49,7 @@ fun isDark(mode: ThemeMode) = when (mode) {
 }
 
 @Composable
-fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float = 1f, content: @Composable () -> Unit) {
+fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float = 1f, motion: Motion = Motion.Gentle, content: @Composable () -> Unit) {
     val dark = isDark(mode)
     val context = LocalContext.current
     val dynamic = accent == WALLPAPER_ACCENT && Build.VERSION.SDK_INT >= 31
@@ -120,7 +125,7 @@ fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float =
         )
     }
     MaterialTheme(
-        colorScheme = colors,
+        colorScheme = colors.eased(motion != Motion.Off),
         shapes = Shapes(
             small = RoundedCornerShape(8.dp),
             medium = RoundedCornerShape(14.dp),
@@ -132,6 +137,28 @@ fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float =
             titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
             labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 15.sp),
         ).withFont(font.family).scaledBy(textScale),
-        content = { CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content) },
+        content = { CompositionLocalProvider(LocalContentColor provides colors.onBackground, LocalMotion provides motion, content = content) },
+    )
+}
+
+@Composable
+private fun ColorScheme.eased(on: Boolean): ColorScheme {
+    if (!on) return this
+    @Composable
+    fun ease(color: Color) = animateColorAsState(color, tween(350), label = "theme").value
+    return copy(
+        primary = ease(primary),
+        onPrimary = ease(onPrimary),
+        primaryContainer = ease(primaryContainer),
+        secondaryContainer = ease(secondaryContainer),
+        background = ease(background),
+        onBackground = ease(onBackground),
+        surface = ease(surface),
+        onSurface = ease(onSurface),
+        onSurfaceVariant = ease(onSurfaceVariant),
+        surfaceContainerLow = ease(surfaceContainerLow),
+        surfaceContainer = ease(surfaceContainer),
+        surfaceContainerHigh = ease(surfaceContainerHigh),
+        surfaceContainerHighest = ease(surfaceContainerHighest),
     )
 }

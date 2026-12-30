@@ -6,7 +6,9 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +17,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -105,11 +109,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tessera.launcher.calendar.CalendarEvent
 import dev.tessera.launcher.data.CARD_COLUMNS
 import dev.tessera.launcher.data.Card
+import dev.tessera.launcher.data.Glyph
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.TaskItem
 import dev.tessera.launcher.data.shiftCard
 import dev.tessera.launcher.data.updateCard
+import dev.tessera.launcher.data.weatherGlyph
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.media.MediaButton
 import dev.tessera.launcher.ui.AppIcon
@@ -117,21 +123,35 @@ import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.Overlay
 import dev.tessera.launcher.ui.currentLocale
+import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.motion.Pop
+import dev.tessera.launcher.ui.motion.Swap
+import dev.tessera.launcher.ui.motion.Unfold
+import dev.tessera.launcher.ui.motion.appear
+import dev.tessera.launcher.ui.motion.glide
+import dev.tessera.launcher.ui.motion.pressable
+import dev.tessera.launcher.ui.motion.rise
+import dev.tessera.launcher.ui.motion.smoothSize
 import dev.tessera.launcher.ui.tiles.WeekChart
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
+import dev.tessera.launcher.weather.HourForecast
 import dev.tessera.launcher.weather.describeWeather
 import dev.tessera.launcher.weather.formatDegrees
+import dev.tessera.launcher.weather.nextHours
 import dev.tessera.launcher.widgets.WidgetController
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun rememberMinute(): Long {
@@ -157,6 +177,7 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
 
     var resizing by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(resizing != null) { resizing = null }
+    val initial = remember { state.cards.mapTo(HashSet()) { it.id } }
 
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
@@ -169,8 +190,9 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
                     key(card.id) {
                         val active = editing || resizing == card.id
                         var columns by remember(card) { mutableIntStateOf((card as? Card.Widget)?.columns ?: CARD_COLUMNS) }
-                        Column(Modifier.width(cardWidth(total, columns))) {
-                            if (active) {
+                        val fresh = remember { card.id !in initial }
+                        Column(Modifier.glide(!active).appear(if (fresh) 0 else index.coerceAtMost(6) * 45).width(cardWidth(total, columns))) {
+                            Unfold(active) {
                                 EditBar(
                                     first = index == 0,
                                     last = index == state.cards.lastIndex,
@@ -221,6 +243,9 @@ val Card.title: String
         is Card.Timer -> "Work timer"
         is Card.Toggles -> "Quick controls"
         is Card.Shortcuts -> "Shortcuts"
+        is Card.Habits -> "Habits"
+        is Card.Breathe -> "Breathe"
+        is Card.Battery -> "Battery"
         is Card.Note -> text.lineSequence().firstOrNull { it.isNotBlank() }?.let { "Note: ${it.trim()}" } ?: "Note"
         is Card.Tasks -> "Tasks"
         is Card.Countdown -> title
@@ -245,7 +270,7 @@ private fun EditBar(first: Boolean, last: Boolean, onUp: () -> Unit, onDown: () 
 private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: String?, onOpen: (Overlay, String?) -> Unit) {
     when (card) {
         is Card.Clock -> ClockCard(state.settings, now) { onOpen(Overlay.Settings, null) }
-        is Card.Weather -> WeatherCard(state)
+        is Card.Weather -> WeatherCard(state, now)
         is Card.Calendar -> CalendarCard(now)
         is Card.Media -> MediaCard()
         is Card.ScreenTime -> ScreenTimeCard(state) { onOpen(Overlay.Usage, null) }
@@ -255,19 +280,23 @@ private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: S
         is Card.Timer -> TimerCard(state.timer)
         is Card.Toggles -> TogglesCard()
         is Card.Shortcuts -> ShortcutsCard(state)
+        is Card.Habits -> HabitsCard(card, now)
+        is Card.Breathe -> BreatheCard()
+        is Card.Battery -> BatteryCard(state.settings.fahrenheit)
         is Card.Widget -> Unit
     }
 }
 
 @Composable
 internal fun CardSurface(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Surface(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        Modifier.fillMaxWidth().pressable(source, 0.98f).clip(MaterialTheme.shapes.large).then(if (onClick != null) Modifier.clickable(source, LocalIndication.current, onClick = onClick) else Modifier),
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.94f else 1f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.large,
     ) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp), content = content)
+        Column(Modifier.smoothSize().padding(16.dp), Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
@@ -294,7 +323,7 @@ private fun ClockCard(settings: Settings, now: Long, onSettings: () -> Unit) {
 private const val NEARBY = 0.05
 
 @Composable
-private fun WeatherCard(state: LauncherState) {
+private fun WeatherCard(state: LauncherState, now: Long) {
     val graph = LocalContext.current.graph
     val place = state.settings.place
     val locale = currentLocale()
@@ -334,6 +363,7 @@ private fun WeatherCard(state: LauncherState) {
             }
             else -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    GlyphIcon(weatherGlyph(current.code, isNight(LocalTime.now().hour)), 52.dp, MaterialTheme.colorScheme.primary, repeatAfter = 1_200)
                     Text(degrees(current.temperature), fontSize = 40.sp, fontWeight = FontWeight.Light)
                     Column {
                         Text(describeWeather(current.code), style = MaterialTheme.typography.titleMedium)
@@ -347,10 +377,13 @@ private fun WeatherCard(state: LauncherState) {
                     current.days.firstOrNull()?.rain?.let { "rain $it%" },
                 )
                 if (details.isNotEmpty()) Quiet(details.joinToString(", "))
+                val hours = remember(current, now / 60_000) { current.nextHours(now, 12) }
+                if (hours.isNotEmpty()) HourRow(hours, state.settings, ::degrees)
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     current.days.forEach { day ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Quiet(LocalDate.parse(day.date).dayOfWeek.getDisplayName(DateTextStyle.SHORT, locale))
+                            GlyphIcon(weatherGlyph(day.code), 22.dp, MaterialTheme.colorScheme.onSurface, onAppear = false)
                             Text(degrees(day.high), style = MaterialTheme.typography.bodyMedium)
                             Quiet(degrees(day.low))
                             day.rain?.let { Text("$it%", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
@@ -363,6 +396,23 @@ private fun WeatherCard(state: LauncherState) {
         }
     }
     if (choosing) PlaceDialog(state.settings, onDismiss = { choosing = false })
+}
+
+private fun isNight(hour: Int) = hour < 6 || hour >= 20
+
+@Composable
+private fun HourRow(hours: List<HourForecast>, settings: Settings, degrees: (Double) -> String) {
+    val full = uses24Hours(settings)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(18.dp)) {
+        hours.forEachIndexed { index, hour ->
+            val clock = Instant.ofEpochMilli(hour.time).atZone(ZoneId.systemDefault()).hour
+            Column(Modifier.appear(index * 40), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
+                Quiet(if (full) "%02d".format(clock) else "${(clock + 11) % 12 + 1} ${if (clock < 12) "am" else "pm"}")
+                GlyphIcon(weatherGlyph(hour.code, isNight(clock)), 24.dp, MaterialTheme.colorScheme.primary, wait = index * 90)
+                Text(degrees(hour.temperature), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
 }
 
 @Composable
@@ -435,13 +485,14 @@ private fun MediaCard() {
                 Text(playing.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (playing.artist.isNotBlank()) Quiet(playing.artist)
             }
+            Pop(playing.playing) { GlyphIcon(Glyph.Music, 26.dp, MaterialTheme.colorScheme.primary, repeatAfter = 1) }
         }
         val inline = playing.buttons.size <= 2
         Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             if (inline) playing.buttons.firstOrNull()?.let { ExtraButton(it) }
             IconButton({ playing.controls.skipToPrevious() }) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
             IconButton({ if (playing.playing) playing.controls.pause() else playing.controls.play() }) {
-                Icon(if (playing.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing.playing) "Pause" else "Play", Modifier.size(32.dp))
+                Swap(playing.playing) { Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (it) "Pause" else "Play", Modifier.size(32.dp)) }
             }
             IconButton({ playing.controls.skipToNext() }) { Icon(Icons.Rounded.SkipNext, "Next") }
             if (inline) playing.buttons.getOrNull(1)?.let { ExtraButton(it) }
@@ -477,7 +528,8 @@ private fun ScreenTimeCard(state: LauncherState, onUsage: () -> Unit) {
         val goal = state.settings.goalMinutes * 60_000L
         if (goal > 0) {
             val used = usage.values.sum()
-            LinearProgressIndicator({ (used.toFloat() / goal).coerceAtMost(1f) }, Modifier.fillMaxWidth(), color = if (used >= goal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, drawStopIndicator = {})
+            val share by rise((used.toFloat() / goal).coerceAtMost(1f))
+            LinearProgressIndicator({ share }, Modifier.fillMaxWidth(), color = if (used >= goal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, drawStopIndicator = {})
             Quiet(if (used >= goal) "Over your ${formatDuration(goal)} goal" else "${formatDuration(goal - used)} left of your ${formatDuration(goal)} goal")
         }
         usage.entries.filter { it.key !in state.hiddenPackages }.sortedByDescending { it.value }
@@ -494,7 +546,7 @@ private fun ScreenTimeCard(state: LauncherState, onUsage: () -> Unit) {
 }
 
 @Composable
-private fun PlainField(
+internal fun PlainField(
     state: TextFieldState,
     placeholder: String,
     limit: Int,
@@ -543,14 +595,15 @@ private fun TasksCard(card: Card.Tasks) {
             if (card.items.any { it.done }) TextButton({ edit { items -> items.filterNot { it.done } } }) { Text("Clear done") }
         }
         card.items.forEach { item ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            key(item.id) { Row(Modifier.fillMaxWidth().glide(), verticalAlignment = Alignment.CenterVertically) {
+                val ink by animateColorAsState(if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, label = "task")
                 Checkbox(item.done, { done -> edit { items -> items.map { if (it.id == item.id) it.copy(done = done) else it } } })
                 Text(
                     item.text,
-                    color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    color = ink,
                     textDecoration = if (item.done) TextDecoration.LineThrough else null,
                 )
-            }
+            } }
         }
         PlainField(draft, "Add a task", 200, onDone = {
             val text = draft.text.toString().trim()

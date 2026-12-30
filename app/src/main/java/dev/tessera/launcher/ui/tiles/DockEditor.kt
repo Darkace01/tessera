@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -34,6 +34,7 @@ import dev.tessera.launcher.search.AppMatcher
 import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.settings.FullPane
 
 @Composable
@@ -58,7 +59,7 @@ fun DockEditor(state: LauncherState, model: TilesModel, onBack: () -> Unit) {
         LazyColumn(Modifier.padding(horizontal = 8.dp)) {
             if (query.isEmpty()) item(key = "pinned") { Heading(if (pinned.isEmpty()) "Your dock is empty" else "In your dock, left to right") }
             if (query.isEmpty()) itemsIndexed(pinned, key = { _, app -> "in:${app.key}" }) { index, app ->
-                AppLine(app, state, Modifier.animateItem()) {
+                AppLine(app, state, moving()) {
                     IconButton({ actions.edit { it.shiftFavourite(app.key, -1) } }, enabled = index > 0) { Icon(Icons.Rounded.ArrowUpward, "Move ${app.label} left") }
                     IconButton({ actions.edit { it.shiftFavourite(app.key, 1) } }, enabled = index < pinned.lastIndex) { Icon(Icons.Rounded.ArrowDownward, "Move ${app.label} right") }
                     IconButton({ actions.edit { it.removeFavourite(app.key) } }) { Icon(Icons.Rounded.Close, "Remove ${app.label} from dock", tint = MaterialTheme.colorScheme.error) }
@@ -68,7 +69,7 @@ fun DockEditor(state: LauncherState, model: TilesModel, onBack: () -> Unit) {
                 Heading(if (query.isEmpty()) "Add an app" else if (rest.isEmpty()) "No other app matches" else "Tap to add")
             }
             items(rest, key = { "out:${it.key}" }) { app ->
-                AppLine(app, state, Modifier.animateItem(), {
+                AppLine(app, state, moving(), {
                     actions.edit { it.addFavourite(app.key) }
                     field.clearText()
                 }) {

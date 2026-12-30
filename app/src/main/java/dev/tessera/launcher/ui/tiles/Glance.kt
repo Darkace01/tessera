@@ -25,14 +25,17 @@ import dev.tessera.launcher.calendar.CalendarEvent
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Settings
+import dev.tessera.launcher.data.weatherGlyph
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.cards.ClockFace
 import dev.tessera.launcher.ui.cards.rememberMinute
 import dev.tessera.launcher.ui.currentLocale
+import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.weather.describeWeather
 import dev.tessera.launcher.weather.formatDegrees
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.Date
 
 fun glanceEvent(event: CalendarEvent, now: Long, today: LocalDate, time: String): String {
@@ -62,6 +65,7 @@ fun Glance(settings: Settings, onSettings: () -> Unit, onClick: () -> Unit) {
         Alignment.CenterVertically,
     ) {
         ClockFace(settings, small = true)
+        forecast?.let { GlyphIcon(weatherGlyph(it.code, LocalTime.now().hour.let { hour -> hour < 6 || hour >= 20 }), 28.dp, MaterialTheme.colorScheme.primary, repeatAfter = 5_000) }
         Column(Modifier.weight(1f)) {
             Text(listOfNotNull(date, weather).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
             event?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
