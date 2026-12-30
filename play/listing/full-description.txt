@@ -1,0 +1,38 @@
+Tessera is a home screen built around focus. Your apps are sorted into drawers, your day sits on one page of cards, and your chats and notifications share one list.
+
+APPS
+• Apps sort themselves into drawers you can rename, reorder and lock
+• Edit your dock in place: touch and hold, then add, remove or drag
+• Swipe up on the dock for every app from A to Z
+• Suggestions for this time of day
+• Search apps, contacts and settings, do sums and convert units
+• Pin shortcuts such as "New message"
+
+CARDS
+• Weather, calendar, music, tasks, notes and countdowns
+• Work timer with breaks
+• Torch, Wi-Fi, Bluetooth and Do not disturb
+• Your own widgets, resized to fit
+
+CONVERSATIONS
+• Messages from your chat apps in one list, with replies
+• Other notifications below them
+
+FOCUS
+• Pause everything except the apps you choose, now or on a schedule
+• An optional auto-reply while you focus
+• Daily limits for apps and a goal for total screen time
+• Lock or hide apps with your fingerprint, face or PIN
+
+YOUR STYLE
+• Seven clocks and six themes
+• Line, black and white, grey or colour icons, and icon packs
+• Choose the font, text size and icon size
+
+EVERY SCREEN
+Made for phones, foldables and tablets. Panes sit side by side when there's room and split at the fold.
+
+PRIVATE
+No ads, no account, no tracking. Your messages, usage and notes are handled on your device. To show the weather, a rough position is sent to Open-Meteo.
+
+Tessera can use Android's accessibility service to apply app locks, limits and focus when you open apps from outside the home screen, to turn off the screen when you double tap, and to open the notification shade. It's optional and can't read what's on your screen.

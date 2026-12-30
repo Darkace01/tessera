@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@android:drawable/ic_menu_edit"
+        android:shortcutId="new_chat"
+        android:shortcutShortLabel="@string/new_chat">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="dev.tessera.fixture.FixtureActivity"
+            android:targetPackage="dev.tessera.fixture" />
+    </shortcut>
+</shortcuts>

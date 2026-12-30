@@ -1,0 +1,110 @@
+package dev.tessera.fixture
+
+import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Bundle
+import android.util.Log
+import android.widget.TextView
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+
+private const val TAG = "Fixture"
+private const val REPLY = "reply"
+private val me = Person.Builder().setName("Me").setKey("me").build()
+private val sam = Person.Builder().setName("Sam").setKey("sam").build()
+private val messages = mutableListOf(NotificationCompat.MessagingStyle.Message("Did the build pass", System.currentTimeMillis(), sam))
+private var session: MediaSession? = null
+
+class FixtureActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(TextView(this).apply { text = "Fixture is open" })
+        intent.getStringExtra("say")?.let { messages += NotificationCompat.MessagingStyle.Message(it, System.currentTimeMillis(), sam) }
+        post(this)
+        postPlain(this)
+        playMusic(applicationContext)
+    }
+}
+
+class ReplyReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY) ?: return
+        Log.i(TAG, "reply=$text")
+        messages += NotificationCompat.MessagingStyle.Message(text, System.currentTimeMillis(), null as Person?)
+        post(context)
+    }
+}
+
+private fun post(context: Context) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    manager.createNotificationChannel(NotificationChannel("chat", "Chat", NotificationManager.IMPORTANCE_DEFAULT))
+    val style = NotificationCompat.MessagingStyle(me)
+    messages.forEach(style::addMessage)
+    val open = PendingIntent.getActivity(context, 0, Intent(context, FixtureActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    val reply = PendingIntent.getBroadcast(context, 1, Intent(context, ReplyReceiver::class.java), PendingIntent.FLAG_MUTABLE)
+    val action = NotificationCompat.Action.Builder(0, "Reply", reply).addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Reply").build()).build()
+    manager.notify(
+        7,
+        NotificationCompat.Builder(context, "chat")
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setStyle(style)
+            .setContentIntent(open)
+            .addAction(action)
+            .build(),
+    )
+}
+
+private fun postPlain(context: Context) = context.getSystemService(NotificationManager::class.java).notify(
+    8,
+    NotificationCompat.Builder(context, "chat").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Parcel arriving today").setContentText("Two stops away").build(),
+)
+
+private fun playMusic(context: Context) {
+    if (session != null) return
+    var liked = false
+    var active = true
+    fun state(playing: Boolean) = PlaybackState.Builder()
+        .addCustomAction("like", if (liked) "Unlike" else "Like", if (liked) android.R.drawable.star_on else android.R.drawable.star_off)
+        .addCustomAction("save", "Save", android.R.drawable.ic_menu_save)
+        .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT)
+        .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, 0, 1f)
+        .build()
+    session = MediaSession(context, TAG).apply {
+        setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "Test Track")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Fixture Band")
+                .build(),
+        )
+        setPlaybackState(state(true))
+        setCallback(object : MediaSession.Callback() {
+            override fun onCustomAction(action: String, extras: Bundle?) {
+                Log.i(TAG, "custom=$action")
+                if (action == "like") liked = !liked
+                setPlaybackState(state(active))
+            }
+
+            override fun onPause() {
+                active = false
+                Log.i(TAG, "pause")
+                setPlaybackState(state(false))
+            }
+
+            override fun onPlay() {
+                active = true
+                Log.i(TAG, "play")
+                setPlaybackState(state(true))
+            }
+        })
+        isActive = true
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tessera</string>
+    <string name="listener_label">Tessera conversations, badges and media</string>
+    <string name="guard_label">Tessera guard and gestures</string>
+    <string name="guard_description">Notices which app comes to the front so app lock, time limits and focus also apply when you open apps from outside the launcher. Also turns the screen off on double tap and opens the notification shade on swipe down. It cannot read what is on your screen.</string>
+</resources>

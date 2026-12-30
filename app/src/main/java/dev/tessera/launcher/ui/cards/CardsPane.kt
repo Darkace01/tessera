@@ -1,0 +1,683 @@
+package dev.tessera.launcher.ui.cards
+
+import android.Manifest
+import android.content.Intent
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.tessera.launcher.calendar.CalendarEvent
+import dev.tessera.launcher.data.CARD_COLUMNS
+import dev.tessera.launcher.data.Card
+import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.Settings
+import dev.tessera.launcher.data.TaskItem
+import dev.tessera.launcher.data.shiftCard
+import dev.tessera.launcher.data.updateCard
+import dev.tessera.launcher.graph
+import dev.tessera.launcher.media.MediaButton
+import dev.tessera.launcher.ui.AppIcon
+import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.LocalWallpaperVisible
+import dev.tessera.launcher.ui.Overlay
+import dev.tessera.launcher.ui.currentLocale
+import dev.tessera.launcher.ui.tiles.WeekChart
+import dev.tessera.launcher.usage.DayUsage
+import dev.tessera.launcher.usage.formatDuration
+import dev.tessera.launcher.weather.describeWeather
+import dev.tessera.launcher.weather.formatDegrees
+import dev.tessera.launcher.widgets.WidgetController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle as DateTextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Date
+import java.util.UUID
+import kotlin.math.roundToInt
+
+@Composable
+fun rememberMinute(): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LifecycleResumeEffect(Unit) {
+        now = System.currentTimeMillis()
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(now) {
+        delay(60_000 - System.currentTimeMillis() % 60_000)
+        now = System.currentTimeMillis()
+    }
+    return now
+}
+
+@Composable
+fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: String?, onOpen: (Overlay, String?) -> Unit, modifier: Modifier = Modifier) {
+    val actions = LocalActions.current
+    val graph = LocalContext.current.graph
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val now = rememberMinute()
+
+    var resizing by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(resizing != null) { resizing = null }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
+        Arrangement.spacedBy(10.dp),
+    ) {
+        BoxWithConstraints {
+            val total = maxWidth
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(GAP), Arrangement.spacedBy(10.dp)) {
+                state.cards.forEachIndexed { index, card ->
+                    key(card.id) {
+                        val active = editing || resizing == card.id
+                        var columns by remember(card) { mutableIntStateOf((card as? Card.Widget)?.columns ?: CARD_COLUMNS) }
+                        Column(Modifier.width(cardWidth(total, columns))) {
+                            if (active) {
+                                EditBar(
+                                    first = index == 0,
+                                    last = index == state.cards.lastIndex,
+                                    onUp = { actions.edit { it.shiftCard(card.id, -1) } },
+                                    onDown = { actions.edit { it.shiftCard(card.id, 1) } },
+                                    onRemove = {
+                                        if (card is Card.Widget) graph.widgets.delete(card.appWidgetId)
+                                        actions.edit { s -> s.copy(cards = s.cards.filterNot { it.id == card.id }) }
+                                    },
+                                )
+                            }
+                            if (card is Card.Widget) {
+                                WidgetCard(card, active, cardWidth(total, 1) + GAP, columns, { columns = it }) { resizing = card.id }
+                            } else {
+                                CardContent(card, state, now, openNote, onOpen)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (resizing != null) TextButton({ resizing = null }, Modifier.align(Alignment.CenterHorizontally)) { Text("Finish resizing") }
+        Row(Modifier.fillMaxWidth(), Arrangement.Center) {
+            TextButton({ adding = true }) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                Text("Add card", Modifier.padding(start = 6.dp))
+            }
+            TextButton({ onOpen(Overlay.Cards, null) }) {
+                Icon(Icons.Rounded.SwapVert, null, Modifier.size(18.dp))
+                Text("Reorder", Modifier.padding(start = 6.dp))
+            }
+            TextButton({ editing = !editing }) {
+                Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                Text(if (editing) "Finish" else "Edit", Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+    if (adding) AddCardSheet(state, onDismiss = { adding = false })
+}
+
+val Card.title: String
+    get() = when (this) {
+        is Card.Clock -> "Clock"
+        is Card.Weather -> "Weather"
+        is Card.Calendar -> "Calendar"
+        is Card.Media -> "Media"
+        is Card.ScreenTime -> "Screen time"
+        is Card.Timer -> "Work timer"
+        is Card.Toggles -> "Quick controls"
+        is Card.Shortcuts -> "Shortcuts"
+        is Card.Note -> text.lineSequence().firstOrNull { it.isNotBlank() }?.let { "Note: ${it.trim()}" } ?: "Note"
+        is Card.Tasks -> "Tasks"
+        is Card.Countdown -> title
+        is Card.Widget -> "Widget"
+    }
+
+private val GAP = 10.dp
+
+private fun cardWidth(total: Dp, columns: Int): Dp = if (columns >= CARD_COLUMNS) total else (total - GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS * columns + GAP * (columns - 1) - 0.5.dp
+
+@Composable
+private fun EditBar(first: Boolean, last: Boolean, onUp: () -> Unit, onDown: () -> Unit, onRemove: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.onBackground
+    Row(Modifier.fillMaxWidth(), Arrangement.End) {
+        IconButton(onUp, Modifier.weight(1f, fill = false), enabled = !first) { Icon(Icons.Rounded.ArrowUpward, "Move card up", tint = if (first) ink.copy(alpha = 0.3f) else ink) }
+        IconButton(onDown, Modifier.weight(1f, fill = false), enabled = !last) { Icon(Icons.Rounded.ArrowDownward, "Move card down", tint = if (last) ink.copy(alpha = 0.3f) else ink) }
+        IconButton(onRemove, Modifier.weight(1f, fill = false)) { Icon(Icons.Rounded.Close, "Remove card", tint = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
+private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: String?, onOpen: (Overlay, String?) -> Unit) {
+    when (card) {
+        is Card.Clock -> ClockCard(state.settings, now) { onOpen(Overlay.Settings, null) }
+        is Card.Weather -> WeatherCard(state)
+        is Card.Calendar -> CalendarCard(now)
+        is Card.Media -> MediaCard()
+        is Card.ScreenTime -> ScreenTimeCard(state) { onOpen(Overlay.Usage, null) }
+        is Card.Note -> NoteCard(card, openNote == card.id) { onOpen(Overlay.Note, card.id) }
+        is Card.Tasks -> TasksCard(card)
+        is Card.Countdown -> CountdownCard(card)
+        is Card.Timer -> TimerCard(state.timer)
+        is Card.Toggles -> TogglesCard()
+        is Card.Shortcuts -> ShortcutsCard(state)
+        is Card.Widget -> Unit
+    }
+}
+
+@Composable
+internal fun CardSurface(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.94f else 1f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+internal fun Quiet(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun ClockCard(settings: Settings, now: Long, onSettings: () -> Unit) {
+    val actions = LocalActions.current
+    val locale = currentLocale()
+    val date = remember(now / 60_000, locale) { DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), now).toString() }
+    Column(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+            .combinedClickable(onLongClickLabel = "Clock settings", onLongClick = onSettings) { actions.open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Arrangement.spacedBy(6.dp),
+    ) {
+        ClockFace(settings, small = false)
+        Text(date, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private const val NEARBY = 0.05
+
+@Composable
+private fun WeatherCard(state: LauncherState) {
+    val graph = LocalContext.current.graph
+    val place = state.settings.place
+    val locale = currentLocale()
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var allowed by remember { mutableStateOf(graph.location.allowed()) }
+    val actions = LocalActions.current
+    val forecast by graph.weather.forecast.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(place) {
+        allowed = graph.location.allowed()
+        val job = graph.scope.launch {
+            if (place == null && !allowed) return@launch
+            problem = null
+            val target = place ?: graph.location.current()
+            problem = when {
+                target == null -> "Couldn't find where you are. Turn on location, or tap to choose a town."
+                !graph.weather.refresh(target, if (place == null) NEARBY else 0.0) -> "Couldn't load the forecast. It will retry when you come back."
+                else -> null
+            }
+        }
+        onPauseOrDispose { job.cancel() }
+    }
+    fun degrees(celsius: Double) = formatDegrees(celsius, state.settings.fahrenheit)
+
+    val asking = place == null && !allowed
+    CardSurface(onClick = { if (asking) actions.requestPermission(Manifest.permission.ACCESS_COARSE_LOCATION) else choosing = true }) {
+        val current = forecast
+        when {
+            asking -> {
+                Text("Weather", style = MaterialTheme.typography.titleMedium)
+                Quiet("Tap to see the weather where you are. Only your approximate location is used.")
+                TextButton({ choosing = true }) { Text("Choose a town instead") }
+            }
+            current == null -> {
+                Text(place?.name ?: "Weather", style = MaterialTheme.typography.titleMedium)
+                Quiet(problem ?: "Loading forecast")
+            }
+            else -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(degrees(current.temperature), fontSize = 40.sp, fontWeight = FontWeight.Light)
+                    Column {
+                        Text(describeWeather(current.code), style = MaterialTheme.typography.titleMedium)
+                        Quiet((place ?: current.place).name.substringBefore(','))
+                    }
+                }
+                val details = listOfNotNull(
+                    current.feelsLike?.let { "Feels like ${degrees(it)}" },
+                    current.humidity?.let { "humidity $it%" },
+                    current.wind?.let { if (state.settings.fahrenheit) "wind ${(it * 0.6214).roundToInt()} mph" else "wind ${it.roundToInt()} km/h" },
+                    current.days.firstOrNull()?.rain?.let { "rain $it%" },
+                )
+                if (details.isNotEmpty()) Quiet(details.joinToString(", "))
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    current.days.forEach { day ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Quiet(LocalDate.parse(day.date).dayOfWeek.getDisplayName(DateTextStyle.SHORT, locale))
+                            Text(degrees(day.high), style = MaterialTheme.typography.bodyMedium)
+                            Quiet(degrees(day.low))
+                            day.rain?.let { Text("$it%", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
+                        }
+                    }
+                }
+                problem?.let { Quiet(it) }
+                Text("Weather data by Open-Meteo.com", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (choosing) PlaceDialog(state.settings, onDismiss = { choosing = false })
+}
+
+@Composable
+private fun CalendarCard(now: Long) {
+    val graph = LocalContext.current.graph
+    val actions = LocalActions.current
+    var allowed by remember { mutableStateOf(graph.calendar.allowed()) }
+    LifecycleResumeEffect(Unit) {
+        allowed = graph.calendar.allowed()
+        onPauseOrDispose {}
+    }
+    val events by produceState(emptyList<CalendarEvent>(), allowed, now / 60_000) { value = graph.calendar.upcoming() }
+    val openCalendar = {
+        actions.open(Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath("$now").build()))
+        Unit
+    }
+    CardSurface(onClick = if (allowed) openCalendar else ({ actions.requestPermission(Manifest.permission.READ_CALENDAR) })) {
+        Text("Calendar", style = MaterialTheme.typography.titleMedium)
+        when {
+            !allowed -> Quiet("Tap to show your next events here.")
+            events.isEmpty() -> Quiet("Nothing in the next seven days.")
+            else -> events.forEach { event -> EventRow(event) { actions.open(Intent(Intent.ACTION_VIEW, event.uri)) } }
+        }
+    }
+}
+
+@Composable
+private fun EventRow(event: CalendarEvent, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val today = LocalDate.now()
+    val locale = currentLocale()
+    val day = when (event.date) {
+        today -> "Today"
+        today.plusDays(1) -> "Tomorrow"
+        else -> if (event.date.isBefore(today)) "Now" else event.date.dayOfWeek.getDisplayName(DateTextStyle.FULL, locale)
+    }
+    val time = if (event.allDay) "all day" else DateFormat.getTimeFormat(context).format(Date(event.begin))
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).height(IntrinsicSize.Min).padding(vertical = 4.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(Color(event.color), CircleShape))
+        Column {
+            Text(event.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Quiet(listOf("$day, $time", event.location).filter { it.isNotBlank() }.joinToString(" at "))
+        }
+    }
+}
+
+@Composable
+private fun MediaCard() {
+    val graph = LocalContext.current.graph
+    val actions = LocalActions.current
+    val media by graph.media.nowPlaying.collectAsStateWithLifecycle(null)
+    val connected by graph.hub.connected.collectAsStateWithLifecycle()
+    val playing = media
+    if (playing == null) {
+        CardSurface(onClick = if (connected) null else ({ actions.open(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })) {
+            Text("Media", style = MaterialTheme.typography.titleMedium)
+            Quiet(if (connected) "Nothing is playing." else "Tap to allow notification access and control playback here.")
+        }
+        return
+    }
+    CardSurface(onClick = { graph.apps.findByPackage(playing.packageName)?.let(actions::launch) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            playing.art?.let {
+                Image(remember(it) { it.asImageBitmap() }, null, Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(playing.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (playing.artist.isNotBlank()) Quiet(playing.artist)
+            }
+        }
+        val inline = playing.buttons.size <= 2
+        Row(Modifier.fillMaxWidth(), Arrangement.Center) {
+            if (inline) playing.buttons.firstOrNull()?.let { ExtraButton(it) }
+            IconButton({ playing.controls.skipToPrevious() }) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
+            IconButton({ if (playing.playing) playing.controls.pause() else playing.controls.play() }) {
+                Icon(if (playing.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing.playing) "Pause" else "Play", Modifier.size(32.dp))
+            }
+            IconButton({ playing.controls.skipToNext() }) { Icon(Icons.Rounded.SkipNext, "Next") }
+            if (inline) playing.buttons.getOrNull(1)?.let { ExtraButton(it) }
+        }
+        if (!inline) Row(Modifier.fillMaxWidth(), Arrangement.Center) { playing.buttons.take(5).forEach { ExtraButton(it) } }
+    }
+}
+
+@Composable
+private fun ExtraButton(button: MediaButton) {
+    IconButton(button.onClick) { Icon(button.icon, button.label, Modifier.size(24.dp)) }
+}
+
+@Composable
+private fun ScreenTimeCard(state: LauncherState, onUsage: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val actions = LocalActions.current
+    val usage by graph.usage.today.collectAsStateWithLifecycle()
+    var allowed by remember { mutableStateOf(graph.usage.allowed()) }
+    LifecycleResumeEffect(Unit) {
+        allowed = graph.usage.allowed()
+        onPauseOrDispose {}
+    }
+    val week by produceState(emptyList<DayUsage>(), allowed, usage) { value = graph.usage.week(null) }
+    val allowUsage: () -> Unit = { actions.open(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+    CardSurface(onClick = if (allowed) onUsage else allowUsage) {
+        Text("Screen time", style = MaterialTheme.typography.titleMedium)
+        if (!allowed) {
+            Quiet("Tap to allow usage access and see where your time goes.")
+            return@CardSurface
+        }
+        if (week.isNotEmpty()) WeekChart(week)
+        val goal = state.settings.goalMinutes * 60_000L
+        if (goal > 0) {
+            val used = usage.values.sum()
+            LinearProgressIndicator({ (used.toFloat() / goal).coerceAtMost(1f) }, Modifier.fillMaxWidth(), color = if (used >= goal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, drawStopIndicator = {})
+            Quiet(if (used >= goal) "Over your ${formatDuration(goal)} goal" else "${formatDuration(goal - used)} left of your ${formatDuration(goal)} goal")
+        }
+        usage.entries.filter { it.key !in state.hiddenPackages }.sortedByDescending { it.value }
+            .mapNotNull { (name, time) -> graph.apps.findByPackage(name)?.let { it to time } }
+            .take(3)
+            .forEach { (app, time) ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    AppIcon(app, 24.dp, state.settings.iconPack, state.settings.iconStyle)
+                    Text(app.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Quiet(formatDuration(time))
+                }
+            }
+    }
+}
+
+@Composable
+private fun PlainField(
+    state: TextFieldState,
+    placeholder: String,
+    limit: Int,
+    onDone: (() -> Unit)? = null,
+) {
+    val style = MaterialTheme.typography.bodyLarge
+    BasicTextField(
+        state,
+        Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+        inputTransformation = InputTransformation.maxLength(limit),
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        lineLimits = if (onDone != null) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),
+        onKeyboardAction = onDone?.let { done -> KeyboardActionHandler { done() } },
+        decorator = { field ->
+            Box {
+                if (state.text.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                field()
+            }
+        },
+    )
+}
+
+@Composable
+private fun NoteCard(card: Card.Note, expanded: Boolean, onExpand: () -> Unit) {
+    val field = rememberNote(card)
+    CardSurface {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Note", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            IconButton(onExpand, Modifier.size(32.dp)) { Icon(Icons.Rounded.OpenInFull, "Open note full screen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (expanded) Text(field.text.toString()) else PlainField(field, "Write something down", NOTE_LIMIT)
+    }
+}
+
+@Composable
+private fun TasksCard(card: Card.Tasks) {
+    val actions = LocalActions.current
+    val draft = key(card.id) { rememberTextFieldState() }
+    fun edit(change: (List<TaskItem>) -> List<TaskItem>) =
+        actions.edit { s -> s.updateCard(card.id) { if (it is Card.Tasks) it.copy(items = change(it.items)) else it } }
+    CardSurface {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Tasks", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (card.items.any { it.done }) TextButton({ edit { items -> items.filterNot { it.done } } }) { Text("Clear done") }
+        }
+        card.items.forEach { item ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(item.done, { done -> edit { items -> items.map { if (it.id == item.id) it.copy(done = done) else it } } })
+                Text(
+                    item.text,
+                    color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (item.done) TextDecoration.LineThrough else null,
+                )
+            }
+        }
+        PlainField(draft, "Add a task", 200, onDone = {
+            val text = draft.text.toString().trim()
+            if (text.isNotEmpty()) edit { it + TaskItem(UUID.randomUUID().toString(), text) }
+            draft.clearText()
+        })
+    }
+}
+
+@Composable
+private fun CountdownCard(card: Card.Countdown) {
+    val date = LocalDate.ofEpochDay(card.epochDay)
+    val locale = currentLocale()
+    val days = ChronoUnit.DAYS.between(LocalDate.now(), date)
+    CardSurface {
+        Text(card.title, style = MaterialTheme.typography.titleMedium)
+        Text(
+            when {
+                days == 0L -> "Today"
+                days == 1L -> "Tomorrow"
+                days > 0 -> "$days days"
+                days == -1L -> "1 day ago"
+                else -> "${-days} days ago"
+            },
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            fontWeight = FontWeight.Light,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Quiet(date.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMMMyyyy"))))
+    }
+}
+
+private fun Modifier.onHold(action: () -> Unit) = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+            }
+            true
+        }
+        if (ended == null) {
+            action()
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
+    }
+}
+
+@Composable
+private fun WidgetCard(card: Card.Widget, resizing: Boolean, columnWidth: Dp, columns: Int, onColumns: (Int) -> Unit, onHold: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val actions = LocalActions.current
+    val haptics = LocalHapticFeedback.current
+    var height by remember(card) { mutableFloatStateOf(card.heightDp.toFloat()) }
+    val hold by rememberUpdatedState(onHold)
+    val currentColumns by rememberUpdatedState(columns)
+    val info = remember(card.appWidgetId) { graph.widgets.info(card.appWidgetId) }
+    if (info == null) {
+        CardSurface {
+            Text("Widget unavailable", style = MaterialTheme.typography.titleMedium)
+            Quiet("Its app was removed or this device doesn't have it. Use Edit below to remove it.")
+        }
+        return
+    }
+    fun resize(across: Float, down: Float, startColumns: Int) {
+        height = (height + down).coerceIn(WidgetController.MIN_HEIGHT.toFloat(), WidgetController.MAX_HEIGHT.toFloat())
+        val next = (startColumns + (across / columnWidth.value).roundToInt()).coerceIn(1, CARD_COLUMNS)
+        if (next != currentColumns) {
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            onColumns(next)
+        }
+    }
+    fun save() = actions.edit { s ->
+        s.updateCard(card.id) { if (it is Card.Widget) it.copy(heightDp = height.roundToInt(), columns = currentColumns) else it }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height.dp)) {
+        val width = maxWidth.value.toInt()
+        AndroidView(
+            factory = { graph.widgets.createView(card.appWidgetId) ?: android.view.View(it) },
+            modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).onHold {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                hold()
+            },
+        ) { view ->
+            val size = width to card.heightDp
+            if (view is android.appwidget.AppWidgetHostView && view.tag != size) {
+                view.tag = size
+                graph.widgets.resize(view, width, card.heightDp)
+            }
+        }
+        if (resizing) {
+            Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large).pointerInput(Unit) { detectTapGestures {} }) {
+                ResizeHandle("Drag to change width", Modifier.align(Alignment.CenterEnd), currentColumns, { x, _, start -> resize(x, 0f, start) }, ::save)
+                ResizeHandle("Drag to change height", Modifier.align(Alignment.BottomCenter), currentColumns, { _, y, start -> resize(0f, y, start) }, ::save)
+                ResizeHandle("Drag to resize", Modifier.align(Alignment.BottomEnd), currentColumns, { x, y, start -> resize(x, y, start) }, ::save)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResizeHandle(label: String, modifier: Modifier, columns: Int, onDrag: (Float, Float, Int) -> Unit, onEnd: () -> Unit) {
+    val drag by rememberUpdatedState(onDrag)
+    val end by rememberUpdatedState(onEnd)
+    val current by rememberUpdatedState(columns)
+    Box(
+        modifier.size(44.dp).semantics { contentDescription = label }.pointerInput(Unit) {
+            var across = 0f
+            var start = 0
+            detectDragGestures(
+                onDragStart = {
+                    across = 0f
+                    start = current
+                },
+                onDragEnd = { end() },
+                onDragCancel = { end() },
+            ) { change, amount ->
+                change.consume()
+                across += amount.x / density
+                drag(across, amount.y / density, start)
+            }
+        },
+        Alignment.Center,
+    ) { Box(Modifier.size(18.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) }
+}
