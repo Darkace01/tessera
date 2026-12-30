@@ -8,7 +8,7 @@
 | `images/phone`, `tablet-7`, `tablet-10` | Screenshots, in order |
 | `privacy-policy.md` | Host at a public address and link it in Play Console |
 
-Upload `app-release.aab` from the GitHub release. Category: Personalisation.
+Upload the bundle from `./gradlew :app:bundleRelease`. GitHub releases after 0.10.0 only carry the Tessera Test APK. Category: Personalisation.
 
 ## Before submitting
 
