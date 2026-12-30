@@ -88,7 +88,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
-            android:taskAffinity="dev.tessera.launcher.guard"
+            android:taskAffinity="${applicationId}.guard"
             android:theme="@style/Theme.Tessera.Guard" />
 
         <service

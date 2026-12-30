@@ -3,6 +3,17 @@
 An Android home screen built around focus: apps in drawers, useful cards and one inbox for chats.
 Kotlin and Compose, Android 8.0 (API 26) and up.
 
+## Install
+
+| Copy | Get it from | Installs as |
+| --- | --- | --- |
+| Official | Google Play, once it is listed there | Tessera, `dev.tessera.launcher` |
+| Test | [GitHub releases](https://github.com/Darkace01/tessera/releases), the `.apk` file | Tessera Test, `dev.tessera.launcher.github` |
+| Your own | Build it, see [Build](#build) | Tessera Preview, `dev.tessera.launcher.preview` |
+
+The three install side by side and keep separate settings. To move yours, save a backup in Settings and restore it in the other copy.
+Releases up to 0.10.0 use the official app ID, so uninstall them before installing from Google Play.
+
 ## Layout
 
 | Screen | What you see |
@@ -36,8 +47,12 @@ The bundled fonts are under the SIL Open Font License; see `app/src/main/assets/
     ./gradlew :app:testDebugUnitTest :app:lintDebug
     ./gradlew :app:assemblePreview
 
-`preview` is the optimised release build signed with the debug key. `release` is signed with the key described in
-`~/.tessera-signing/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Keep a copy of that folder.
+`preview` is the optimised build signed with your own debug key, so you need no other key. Install it with
+`adb install -r app/build/outputs/apk/preview/app-preview.apk`.
+
+Maintainers build `:app:assembleGithub` for GitHub releases and `:app:bundleRelease` for Google Play. Both are signed with the key
+described in `~/.tessera-signing/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), which is never committed.
+Without it they build unsigned.
 
 Play Store text and images are in `play/`; `scripts/play_assets.py <screenshots>` rebuilds the images.
 
@@ -54,3 +69,7 @@ Compose is held at BOM 2026.09.00 because later versions need SDK platform 37.1.
 - `ui/`: Compose screens; `PaneLayout.kt` picks the layout
 - `fixture/`: test app that posts a chat with reply and a media session
 - `scripts/`: emulator setup and a UI driver
+
+## Licence
+
+[GPL-3.0](LICENSE). The bundled fonts keep their own licence.

@@ -42,12 +42,23 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        debug {
+            applicationIdSuffix = ".preview"
+        }
+        create("github") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".github"
+            matchingFallbacks += "release"
+        }
         create("preview") {
             initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
     }
+
+    sourceSets.getByName("debug").res.directories.add("src/preview/res")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
