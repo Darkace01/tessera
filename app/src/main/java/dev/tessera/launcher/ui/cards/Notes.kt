@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -18,10 +17,8 @@ import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +47,9 @@ import dev.tessera.launcher.ui.Actions
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.motion.glide
 import dev.tessera.launcher.ui.settings.FullPane
+import dev.tessera.launcher.ui.touch.Checkbox
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.toggleable
 import java.util.UUID
 import kotlinx.coroutines.delay
 

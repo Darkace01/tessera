@@ -16,10 +16,13 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,6 +31,8 @@ import dev.tessera.launcher.data.AppFont
 import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.ThemeMode
 import dev.tessera.launcher.ui.motion.LocalMotion
+import dev.tessera.launcher.ui.touch.Haptics
+import dev.tessera.launcher.ui.touch.LocalTouch
 
 data class Accent(val name: String, val onDark: Color, val onLight: Color)
 
@@ -69,10 +74,12 @@ fun isDark(mode: ThemeMode, backdrop: Int? = null) = when {
 }
 
 @Composable
-fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float = 1f, motion: Motion = Motion.Gentle, customAccent: Int? = null, backdrop: Int? = null, content: @Composable () -> Unit) {
+fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float = 1f, motion: Motion = Motion.Gentle, customAccent: Int? = null, backdrop: Int? = null, touch: Float = 0f, content: @Composable () -> Unit) {
     val dark = isDark(mode, backdrop)
     val ground = backdrop?.let { Color(it) }
     val context = LocalContext.current
+    val haptics = remember(context) { Haptics(context) }
+    SideEffect { haptics.strength = touch }
     val dynamic = accent == WALLPAPER_ACCENT && Build.VERSION.SDK_INT >= 31
     val chosen = when {
         accent == CUSTOM_ACCENT && customAccent != null -> Color(customAccent)
@@ -167,7 +174,7 @@ fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float =
             titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
             labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 15.sp),
         ).withFont(font.family).scaledBy(textScale),
-        content = { CompositionLocalProvider(LocalContentColor provides colors.onBackground, LocalMotion provides motion, content = content) },
+        content = { CompositionLocalProvider(LocalContentColor provides colors.onBackground, LocalMotion provides motion, LocalTouch provides haptics, LocalHapticFeedback provides haptics, content = content) },
     )
 }
 

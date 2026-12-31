@@ -22,11 +22,9 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +41,8 @@ import dev.tessera.launcher.Graph
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.touch.Button
+import dev.tessera.launcher.ui.touch.TextButton
 
 enum class Access(val title: String, val why: String, val icon: ImageVector, val permission: String? = null) {
     Calendar("Calendar", "Shows your next events", Icons.Rounded.CalendarMonth, Manifest.permission.READ_CALENDAR),

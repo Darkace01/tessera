@@ -3,7 +3,6 @@ package dev.tessera.launcher.ui.conversations
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,15 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +48,11 @@ import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.touch.Button
+import dev.tessera.launcher.ui.touch.FilterChip
+import dev.tessera.launcher.ui.touch.IconButton
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.clickable
 
 private val ideas = listOf("Plan my day", "Explain something simply", "Help me write a message", "What can I cook tonight?")
 

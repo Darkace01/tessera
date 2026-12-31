@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -41,16 +39,12 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -105,6 +99,16 @@ import dev.tessera.launcher.ui.theme.WALLPAPER_ACCENT
 import dev.tessera.launcher.ui.theme.family
 import dev.tessera.launcher.ui.theme.isDark
 import dev.tessera.launcher.ui.tiles.Swatch
+import dev.tessera.launcher.ui.touch.FilterChip
+import dev.tessera.launcher.ui.touch.Haptics
+import dev.tessera.launcher.ui.touch.IconButton
+import dev.tessera.launcher.ui.touch.LocalTouch
+import dev.tessera.launcher.ui.touch.Slider
+import dev.tessera.launcher.ui.touch.Switch
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.Touch
+import dev.tessera.launcher.ui.touch.clickable
+import dev.tessera.launcher.ui.touch.selectable
 import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -263,6 +267,12 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
                 Toggle("Double tap to turn off the screen", settings.doubleTapToLock) { on -> set { it.copy(doubleTapToLock = on) } }
             }
 
+            if (remember { Haptics.available(context) }) {
+                AccordionSection(accordion, "Haptic feedback", if (settings.haptics) "On, ${(settings.hapticStrength * 100).roundToInt()}% strength" else "Off", Icons.Rounded.Vibration) {
+                    HapticsSection(settings) { change -> set(change) }
+                }
+            }
+
             AccordionSection(accordion, "Screen time", "Daily goal", Icons.Rounded.HourglassBottom) { GoalChips(state) }
 
             AccordionSection(accordion, "Permissions", "${granted.size} of ${Access.entries.size} on", Icons.Rounded.Shield) {
@@ -383,6 +393,34 @@ private fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRan
     Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         Text(title, color = MaterialTheme.colorScheme.onSurface)
         Slider(current, { current = it }, Modifier.semantics { contentDescription = title }, valueRange = range, onValueChangeFinished = { onChange(current) })
+    }
+}
+
+@Composable
+private fun HapticsSection(settings: Settings, set: ((Settings) -> Settings) -> Unit) {
+    val context = LocalContext.current
+    val touch = LocalTouch.current
+    var strength by remember(settings.hapticStrength) { mutableFloatStateOf(settings.hapticStrength) }
+    var blocked by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        blocked = Haptics.blockedBySystem(context)
+        onPauseOrDispose {}
+    }
+    Toggle("Haptic feedback", settings.haptics, if (blocked) "Touch vibration is off in your phone's settings, so you won't feel anything" else "Small vibrations when you tap, hold and swipe") { on ->
+        if (on) touch?.play(Touch.Confirm, settings.hapticStrength)
+        set { it.copy(haptics = on) }
+    }
+    if (settings.haptics) Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Text("Strength: ${(strength * 100).roundToInt()}%", color = MaterialTheme.colorScheme.onSurface)
+        Slider(
+            strength, { strength = it }, Modifier.semantics { contentDescription = "Haptic strength" },
+            valueRange = 0.1f..1f, steps = 8,
+            onValueChangeFinished = {
+                touch?.play(Touch.Hold, strength)
+                set { it.copy(hapticStrength = strength) }
+            },
+            onNotch = { touch?.play(Touch.Tap, it) },
+        )
     }
 }
 

@@ -97,7 +97,7 @@ class MainActivity : FragmentActivity(), Actions {
         setContent {
             val state by graph.store.state.collectAsStateWithLifecycle()
             val current = state ?: return@setContent
-            TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale, current.settings.motion, current.settings.customAccent, current.settings.backdrop) {
+            TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale, current.settings.motion, current.settings.customAccent, current.settings.backdrop, current.settings.touchStrength) {
                 val dark = isDark(current.settings.theme, current.settings.backdrop)
                 val view = LocalView.current
                 LaunchedEffect(dark) {

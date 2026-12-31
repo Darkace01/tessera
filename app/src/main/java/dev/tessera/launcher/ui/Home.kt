@@ -18,7 +18,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,12 +47,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -102,10 +100,16 @@ import dev.tessera.launcher.ui.tiles.DockEditor
 import dev.tessera.launcher.ui.tiles.DrawerSheet
 import dev.tessera.launcher.ui.tiles.TilesPane
 import dev.tessera.launcher.ui.tiles.tilesModel
+import dev.tessera.launcher.ui.touch.Button
+import dev.tessera.launcher.ui.touch.LocalTouch
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.Touch
+import dev.tessera.launcher.ui.touch.clickable
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import dev.tessera.launcher.games.GameKind
 
@@ -142,6 +146,9 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
             }
         }
     }
+
+    val touch by rememberUpdatedState(LocalTouch.current)
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { touch?.play(Touch.Tap) } }
 
     LaunchedEffect(now / 60_000) { graph.usage.refresh() }
     LaunchedEffect(homePresses) {
@@ -216,6 +223,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                     }
                 },
                 onDoubleTap = {
+                    if (state.settings.doubleTapToLock) touch?.play(Touch.Confirm)
                     if (state.settings.doubleTapToLock && !GuardService.lockScreen() && graph.guard.serviceEnabled().not()) {
                         actions.message("Turn on the guard service in Settings to turn off the screen this way.")
                     }

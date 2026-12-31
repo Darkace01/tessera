@@ -19,10 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +39,8 @@ import dev.tessera.launcher.data.ThemeMode
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.theme.TesseraTheme
+import dev.tessera.launcher.ui.touch.Button
+import dev.tessera.launcher.ui.touch.TextButton
 import dev.tessera.launcher.usage.formatDuration
 import kotlinx.coroutines.launch
 
@@ -56,7 +56,7 @@ class GuardActivity : FragmentActivity() {
         enableEdgeToEdge()
         read(intent)
         setContent {
-            TesseraTheme(ThemeMode.Black, accent = 0, font = graph.store.state.value?.settings?.font ?: AppFont.ChakraPetch) {
+            TesseraTheme(ThemeMode.Black, accent = 0, font = graph.store.state.value?.settings?.font ?: AppFont.ChakraPetch, touch = graph.store.state.value?.settings?.touchStrength ?: 0f) {
                 BackHandler(onBack = ::leave)
                 GuardScreen(
                     entry = graph.apps.findByPackage(packageToGuard),

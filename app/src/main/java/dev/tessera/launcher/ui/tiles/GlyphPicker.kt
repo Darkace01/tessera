@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +31,8 @@ import dev.tessera.launcher.data.Drawer
 import dev.tessera.launcher.data.Glyph
 import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.ui.theme.Accents
+import dev.tessera.launcher.ui.touch.FilterChip
+import dev.tessera.launcher.ui.touch.selectable
 
 @Composable
 fun accentColour(index: Int?): Color? {

@@ -140,7 +140,10 @@ data class Settings(
     val place: Place? = null,
     val swipeDown: SwipeDownAction = SwipeDownAction.Search,
     val doubleTapToLock: Boolean = true,
+    val haptics: Boolean = true,
+    val hapticStrength: Float = 0.6f,
 ) {
+    val touchStrength: Float get() = if (haptics) hapticStrength else 0f
     val cellWidth: Int get() = maxOf(iconSize + 28, if (showLabels) 68 else 52)
     val dockSlot: Int get() = maxOf(iconSize + 8, 48)
 }

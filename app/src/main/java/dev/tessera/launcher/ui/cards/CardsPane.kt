@@ -11,8 +11,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -57,14 +55,11 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -131,6 +126,13 @@ import dev.tessera.launcher.ui.motion.rise
 import dev.tessera.launcher.ui.motion.smoothSize
 import dev.tessera.launcher.ui.settings.ReorderList
 import dev.tessera.launcher.ui.tiles.WeekChart
+import dev.tessera.launcher.ui.touch.FilledIconButton
+import dev.tessera.launcher.ui.touch.IconButton
+import dev.tessera.launcher.ui.touch.LocalTouch
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.Touch
+import dev.tessera.launcher.ui.touch.clickable
+import dev.tessera.launcher.ui.touch.combinedClickable
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
 import dev.tessera.launcher.weather.HourForecast
@@ -287,10 +289,14 @@ private val LocalCardHold = staticCompositionLocalOf<() -> Unit> { {} }
 internal fun CardSurface(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hold by rememberUpdatedState(LocalCardHold.current)
+    val touch by rememberUpdatedState(LocalTouch.current)
     Surface(
         Modifier.fillMaxWidth().pressable(source, 0.98f).clip(MaterialTheme.shapes.large).then(
             if (onClick != null) Modifier.combinedClickable(source, LocalIndication.current, onLongClickLabel = "Rearrange cards", onLongClick = { hold() }, onClick = onClick)
-            else Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }) },
+            else Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = {
+                touch?.play(Touch.Hold)
+                hold()
+            }) },
         ),
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.94f else 1f),
         contentColor = MaterialTheme.colorScheme.onSurface,

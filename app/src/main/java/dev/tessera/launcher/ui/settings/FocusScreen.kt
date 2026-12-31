@@ -11,13 +11,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -39,6 +34,11 @@ import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.TextPrompt
 import dev.tessera.launcher.ui.cards.uses24Hours
 import dev.tessera.launcher.ui.currentLocale
+import dev.tessera.launcher.ui.touch.Button
+import dev.tessera.launcher.ui.touch.Checkbox
+import dev.tessera.launcher.ui.touch.FilterChip
+import dev.tessera.launcher.ui.touch.Switch
+import dev.tessera.launcher.ui.touch.TextButton
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter

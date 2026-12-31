@@ -13,7 +13,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,6 +33,7 @@ import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.settings.FullPane
 import dev.tessera.launcher.ui.settings.ReorderList
+import dev.tessera.launcher.ui.touch.IconButton
 
 @Composable
 fun DockEditor(state: LauncherState, model: TilesModel, onBack: () -> Unit) {

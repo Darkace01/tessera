@@ -1,7 +1,6 @@
 package dev.tessera.launcher.ui.tiles
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,7 @@ import dev.tessera.launcher.ui.cards.ClockFace
 import dev.tessera.launcher.ui.cards.rememberMinute
 import dev.tessera.launcher.ui.currentLocale
 import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.touch.combinedClickable
 import dev.tessera.launcher.weather.describeWeather
 import dev.tessera.launcher.weather.formatDegrees
 import java.time.LocalDate
