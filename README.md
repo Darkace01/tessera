@@ -3,6 +3,8 @@
 An Android home screen built around focus: apps in drawers, useful cards and one inbox for chats.
 Kotlin and Compose, Android 8.0 (API 26) and up.
 
+Inspired by [Ratio launcher](https://play.google.com/store/apps/details?id=com.bllocosn). Tessera is an independent project and isn't affiliated with it.
+
 ## Install
 
 | Copy | Get it from | Installs as |
