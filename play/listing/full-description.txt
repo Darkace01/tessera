@@ -5,7 +5,8 @@ APPS
 • Edit your dock in place: touch and hold, then add, remove or drag
 • Give each drawer its own animated icon and colour
 • Line drawers up at the top, centre or bottom, to the left, centre or right
-• Swipe up for every app from A to Z, swipe down to close your drawers
+• Swipe up for every app from A to Z, down on the left for notifications and on the right for search
+• Add apps to a drawer with its plus button
 • A letter strip that follows your place in the list, with search within reach at the bottom
 • Larger app tiles that show live information
 • Suggestions for this time of day

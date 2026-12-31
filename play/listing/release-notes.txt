@@ -1,6 +1,10 @@
-• All apps highlights the current letter and has a search bar at the bottom
-• News cards from the feeds you choose
-• Larger, live app tiles, plus new calendar and weather designs
-• Ready-made looks to save and share, photo backgrounds, corners and spacing
-• Haptic feedback with adjustable strength
-• Choose what swiping up does, and see usage for each app
+• A hands-on tour, also in Settings
+• Swipe down on the left for notifications, on the right for search
+• Search is on the right of the dock. Hold it for the menu
+• Add apps to a drawer with its plus button
+• Drag the cards themselves to reorder them
+• Apps open from their icon
+• Drawers start at the bottom, and suggestions leave out dock apps. Change both in Settings
+• Changing the look keeps your icon size
+• The keyboard no longer pops up when you come home
+• The Assistant tab is gone
