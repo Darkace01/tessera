@@ -25,7 +25,7 @@ private const val TAG = "Fixture"
 private const val REPLY = "reply"
 private val me = Person.Builder().setName("Me").setKey("me").build()
 private val sam = Person.Builder().setName("Sam").setKey("sam").build()
-private val messages = mutableListOf(NotificationCompat.MessagingStyle.Message("Did the build pass", System.currentTimeMillis(), sam))
+private val messages = mutableListOf(NotificationCompat.MessagingStyle.Message("Are we still on for tonight?", System.currentTimeMillis(), sam))
 private var session: MediaSession? = null
 
 class FixtureActivity : Activity() {
@@ -35,7 +35,7 @@ class FixtureActivity : Activity() {
         intent.getStringExtra("say")?.let { messages += NotificationCompat.MessagingStyle.Message(it, System.currentTimeMillis(), sam) }
         post(this)
         postPlain(this)
-        playMusic(applicationContext)
+        playMusic(applicationContext, intent.getStringExtra("track") ?: "Test Track", intent.getStringExtra("artist") ?: "Fixture Band")
     }
 }
 
@@ -95,7 +95,7 @@ private fun cover(): Bitmap {
     return bitmap
 }
 
-private fun playMusic(context: Context) {
+private fun playMusic(context: Context, track: String, artist: String) {
     if (session != null) return
     var liked = false
     var active = true
@@ -108,8 +108,8 @@ private fun playMusic(context: Context) {
     session = MediaSession(context, TAG).apply {
         setMetadata(
             MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, "Test Track")
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Fixture Band")
+                .putString(MediaMetadata.METADATA_KEY_TITLE, track)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, 200_000)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover())
                 .build(),

@@ -18,7 +18,7 @@ data class Look(
     val iconStyle: IconStyle = IconStyle.Lines,
     val iconBackground: Boolean = false,
     val iconShape: IconShape = IconShape.Rounded,
-    val iconSize: Int = 52,
+    val iconSize: Int = 42,
     val showLabels: Boolean = true,
     val clockStyle: ClockStyle = ClockStyle.Digital,
     val drawerStyle: DrawerStyle = DrawerStyle.Card,

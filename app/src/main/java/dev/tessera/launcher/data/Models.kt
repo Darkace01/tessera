@@ -128,7 +128,7 @@ data class Settings(
     val drawerSide: DrawerSide = DrawerSide.Left,
     val showAppBox: Boolean = false,
     val appGrid: Boolean = false,
-    val iconSize: Int = 52,
+    val iconSize: Int = 42,
     val showLabels: Boolean = true,
     val showBadges: Boolean = true,
     val showUsage: Boolean = true,

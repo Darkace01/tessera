@@ -65,9 +65,9 @@ draw.text((450, 160), "Tessera", font=font("semibold", 100), fill=PAPER)
 draw.text((454, 285), "A calmer home screen", font=font("regular", 42), fill=MUTED)
 save(feature, "feature-1024x500.png")
 
-phone = [("s1", "Your apps, sorted\ninto drawers"), ("s2", "Weather, tasks and\ntimers on one page"), ("s3", "Every chat and alert\nin one list"),
-         ("s5", "Edit your dock\nin place"), ("s4", "Find any app\nfrom A to Z"), ("s6", "Seven clocks,\nyour icons, your size"),
-         ("s7", "An icon and colour\nfor every drawer"), ("s8", "Drawers where your\nthumb can reach")]
+phone = [("s1", "Your apps, sorted\ninto drawers"), ("s2", "Weather, events and\nmusic on one page"), ("s6", "Bigger tiles show\nwhat's new"),
+         ("s7", "Ready-made looks,\nor make your own"), ("s4", "Find any app\nfrom A to Z"), ("s5", "News from the\nsites you choose"),
+         ("s3", "Every chat and alert\nin one list"), ("s8", "Drawers where your\nthumb can reach")]
 for number, (source, title) in enumerate(phone, 1):
     captioned(source, (1080, 1920), title, f"phone/{number}.png")
 captioned("t7", (1920, 1200), "Everything side by side on a tablet", "tablet-7/1.png")
