@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.motion.rise
 import dev.tessera.launcher.ui.tiles.WeekChart
+import dev.tessera.launcher.ui.touch.FilterChip
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
 

@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -61,6 +59,8 @@ import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.ui.motion.LocalMotion
 import dev.tessera.launcher.ui.theme.inkOn
 import dev.tessera.launcher.ui.tiles.accentColour
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.clickable
 import java.util.Locale
 
 private val Greyscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })

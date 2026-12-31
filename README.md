@@ -37,6 +37,7 @@ Touch and hold an app, a drawer or a card, then drag it to move it. Touch and ho
 - Focus now or on a schedule, with an optional auto-reply; daily limits, a screen time goal, app lock and hidden apps
 - Six themes, your own primary and background colour, icon styles, shapes and packs, highlighted important apps, your own icon for any app, fonts, text and icon size
 - Animations: lively, gentle or off
+- Haptic feedback for taps, holds, swipes, drags and sliders, with adjustable strength or off
 
 Weather uses the approximate location of the phone, rounded to about 1 km, and sends it to Open-Meteo.
 Android's geocoder turns it into a town name.

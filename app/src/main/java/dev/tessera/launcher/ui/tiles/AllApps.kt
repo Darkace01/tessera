@@ -3,7 +3,6 @@ package dev.tessera.launcher.ui.tiles
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,6 +69,8 @@ import dev.tessera.launcher.ui.motion.Swap
 import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.settings.FullPane
+import dev.tessera.launcher.ui.touch.IconButton
+import dev.tessera.launcher.ui.touch.combinedClickable
 
 @Composable
 fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, onAppMenu: (AppEntry) -> Unit, onSearch: () -> Unit, onBack: () -> Unit) {
@@ -96,7 +96,10 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
             Swap(tiled) { Icon(if (it) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (it) "Show as a list" else "Show as a grid", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }) {
-        Box(Modifier.fillMaxSize().nestedScroll(rememberPullConnection(grid, onPull = onBack))) {
+        Box(Modifier.fillMaxSize().nestedScroll(rememberPullConnection(grid, onPull = {
+            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+            onBack()
+        }))) {
             Row(Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
                     GridCells.Adaptive(if (tiled) state.settings.cellWidth.dp else 280.dp),

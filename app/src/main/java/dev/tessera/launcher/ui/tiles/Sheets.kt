@@ -32,12 +32,9 @@ import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,6 +76,9 @@ import dev.tessera.launcher.ui.currentLocale
 import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.ui.motion.Unfold
 import dev.tessera.launcher.ui.motion.rise
+import dev.tessera.launcher.ui.touch.FilterChip
+import dev.tessera.launcher.ui.touch.IconButton
+import dev.tessera.launcher.ui.touch.Switch
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
 import java.time.format.TextStyle

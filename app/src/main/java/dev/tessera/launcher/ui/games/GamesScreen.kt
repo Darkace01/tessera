@@ -3,7 +3,6 @@ package dev.tessera.launcher.ui.games
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -25,10 +24,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +60,10 @@ import dev.tessera.launcher.games.Shade
 import dev.tessera.launcher.games.Turn
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.settings.FullPane
+import dev.tessera.launcher.ui.touch.Button
+import dev.tessera.launcher.ui.touch.FilledTonalIconButton
+import dev.tessera.launcher.ui.touch.IconButton
+import dev.tessera.launcher.ui.touch.clickable
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.random.Random

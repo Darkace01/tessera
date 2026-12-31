@@ -3,7 +3,6 @@ package dev.tessera.launcher.ui.settings
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tessera.launcher.ui.motion.Unfold
 import dev.tessera.launcher.ui.motion.lively
+import dev.tessera.launcher.ui.touch.FilterChip
+import dev.tessera.launcher.ui.touch.clickable
 import kotlin.math.roundToInt
 
 class AccordionState(private val scroll: ScrollState, open: String?) {

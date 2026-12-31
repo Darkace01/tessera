@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +37,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.tessera.launcher.ui.theme.inkOn
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.notches
 
 fun parseHex(text: String): Int? {
     val digits = text.trim().removePrefix("#")
@@ -102,11 +103,15 @@ fun ColourDialog(title: String, initial: Int, onDismiss: () -> Unit, onPick: (In
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Gradient(label: String, value: Float, most: Float, colors: List<Color>, thumb: Color, onChange: (Float) -> Unit) {
+    val feel = notches(value, 0f..most)
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium)
         Slider(
             value,
-            onChange,
+            { next ->
+                feel(next)
+                onChange(next)
+            },
             Modifier.semantics { contentDescription = label },
             valueRange = 0f..most,
             thumb = { Box(Modifier.size(26.dp).background(thumb, CircleShape).border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)) },

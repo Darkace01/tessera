@@ -3,7 +3,6 @@ package dev.tessera.launcher.ui.cards
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,6 +35,8 @@ import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.games.GameKind
 import dev.tessera.launcher.ui.games.DotPicture
 import dev.tessera.launcher.ui.motion.LocalMotion
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.clickable
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.random.Random

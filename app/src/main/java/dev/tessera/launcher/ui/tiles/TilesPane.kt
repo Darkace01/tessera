@@ -6,8 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -55,13 +53,10 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -114,6 +109,7 @@ import dev.tessera.launcher.data.DrawerPosition
 import dev.tessera.launcher.data.DrawerSide
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Settings
+import dev.tessera.launcher.data.SwipeDownAction
 import dev.tessera.launcher.data.addFavourite
 import dev.tessera.launcher.data.collapseAll
 import dev.tessera.launcher.data.moveApp
@@ -136,6 +132,11 @@ import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.motion.wiggle
 import dev.tessera.launcher.ui.settings.moved
+import dev.tessera.launcher.ui.touch.DropdownMenuItem
+import dev.tessera.launcher.ui.touch.IconButton
+import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.ui.touch.clickable
+import dev.tessera.launcher.ui.touch.combinedClickable
 import dev.tessera.launcher.usage.formatDuration
 import java.time.Instant
 import java.time.ZoneId
@@ -245,9 +246,12 @@ fun TilesPane(
         if (!closed) state.homeDrawers.forEach { if (it.collapsed) opened[it.id] = SystemClock.uptimeMillis() }
         actions.edit { it.collapseAll(closed) }
     }
-    val pullConnection = rememberPullConnection(grid, onAllApps) {
+    val pullConnection = rememberPullConnection(grid, {
+        haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+        onAllApps()
+    }) {
+        if (anyOpen && !focused || settings.swipeDown != SwipeDownAction.Nothing) haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
         if (anyOpen && !focused) {
-            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
             collapse(true)
         } else {
             onPullDown()
@@ -280,7 +284,10 @@ fun TilesPane(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubleTap() }, onLongPress = { openSettings() }) }
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubleTap() }, onLongPress = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                openSettings()
+            }) }
             .nestedScroll(pullConnection)
             .onPlaced { drag.pane = it }
             .tileDrag(drag),
@@ -377,7 +384,12 @@ fun TilesPane(
                 var moved = 0f
                 detectVerticalDragGestures(
                     onDragStart = { moved = 0f },
-                    onDragEnd = { if (moved < -40.dp.toPx()) showAll() },
+                    onDragEnd = {
+                        if (moved < -40.dp.toPx()) {
+                            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                            showAll()
+                        }
+                    },
                 ) { _, amount -> moved += amount }
             },
             shape = MaterialTheme.shapes.large,

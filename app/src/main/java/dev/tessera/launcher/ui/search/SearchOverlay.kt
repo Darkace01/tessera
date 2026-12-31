@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -75,6 +74,7 @@ import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.motion.appear
 import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.tiles.Tile
+import dev.tessera.launcher.ui.touch.IconButton
 import java.time.LocalTime
 
 private class SettingLink(val title: String, val action: String, val terms: String)

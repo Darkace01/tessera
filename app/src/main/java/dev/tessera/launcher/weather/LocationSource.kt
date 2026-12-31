@@ -48,7 +48,7 @@ class LocationSource(private val context: Context) {
     private fun lastKnown(provider: String): Location? = runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
 
     @SuppressLint("MissingPermission")
-    private suspend fun locate(provider: String): Location? = suspendCancellableCoroutine { continuation ->
+    internal suspend fun locate(provider: String): Location? = suspendCancellableCoroutine { continuation ->
         val signal = CancellationSignal()
         continuation.invokeOnCancellation { signal.cancel() }
         try {
