@@ -158,4 +158,12 @@ class LookAndSetupTest {
         assertEquals(7, lines.size)
         assertEquals(1, lines.map { it.length }.distinct().size)
     }
+
+    @Test
+    fun `the letter strip follows the first visible row`() {
+        val starts = listOf(0, 4, 6, 11)
+        val letters = listOf(0, 3, 4, 5, 6, 10).map { dev.tessera.launcher.search.letterAt(starts, 3, it) }
+        assertEquals(listOf<Int?>(0, 0, 1, 1, 2, 2), letters)
+        assertEquals(null, dev.tessera.launcher.search.letterAt(listOf(0), 0, 0))
+    }
 }

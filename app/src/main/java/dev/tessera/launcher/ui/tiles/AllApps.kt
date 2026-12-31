@@ -1,5 +1,6 @@
 package dev.tessera.launcher.ui.tiles
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -14,9 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,9 +35,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,13 +54,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.search.byLetter
+import dev.tessera.launcher.search.letterAt
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.motion.Pop
@@ -73,6 +82,9 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
     val starts = remember(groups) { groups.values.runningFold(0) { at, apps -> at + apps.size + 1 } }
     val grid = rememberLazyGridState()
     var chosen by remember { mutableStateOf<Int?>(null) }
+    val current by remember(starts, letters) {
+        derivedStateOf { letterAt(starts, letters.size, grid.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y + it.size.height / 2 >= 0 }?.index ?: grid.firstVisibleItemIndex) }
+    }
     LaunchedEffect(chosen) {
         chosen?.let {
             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -80,7 +92,6 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
         }
     }
     FullPane("All apps", onBack, {
-        IconButton(onSearch) { Icon(Icons.Rounded.Search, "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         IconButton({ actions.edit { it.copy(settings = it.settings.copy(appGrid = !tiled)) } }) {
             Swap(tiled) { Icon(if (it) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (it) "Show as a list" else "Show as a grid", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -91,7 +102,7 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
                     GridCells.Adaptive(if (tiled) state.settings.cellWidth.dp else 280.dp),
                     Modifier.weight(1f).fillMaxHeight(),
                     grid,
-                    PaddingValues(start = 8.dp, bottom = 24.dp),
+                    PaddingValues(start = 8.dp, bottom = 92.dp),
                 ) {
                     groups.forEach { (letter, apps) ->
                         item(key = "letter:$letter", span = { GridItemSpan(maxLineSpan) }, contentType = "letter") {
@@ -109,8 +120,9 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
                         }
                     }
                 }
-                LetterStrip(letters, chosen) { chosen = it }
+                LetterStrip(letters, chosen ?: current) { chosen = it }
             }
+            FloatingSearch(onSearch, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 44.dp, bottom = 12.dp))
             var last by remember { mutableStateOf("") }
             chosen?.let(letters::getOrNull)?.let { last = it }
             Pop(chosen != null, Modifier.align(Alignment.Center)) {
@@ -119,6 +131,25 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
                     Text(letter, fontSize = 44.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FloatingSearch(onSearch: () -> Unit, modifier: Modifier) {
+    val source = remember { MutableInteractionSource() }
+    Surface(
+        onSearch,
+        modifier.widthIn(max = 420.dp).fillMaxWidth().height(56.dp).pressable(source, 0.97f),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shadowElevation = 6.dp,
+        interactionSource = source,
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, null)
+            Text("Search apps", style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
@@ -143,7 +174,7 @@ private fun ListedApp(app: AppEntry, state: LauncherState, badge: Int, onOpen: (
 }
 
 @Composable
-private fun LetterStrip(letters: List<String>, chosen: Int?, onChoose: (Int?) -> Unit) {
+private fun LetterStrip(letters: List<String>, current: Int?, onChoose: (Int?) -> Unit) {
     val choose by rememberUpdatedState(onChoose)
     val count by rememberUpdatedState(letters.size)
     Column(
@@ -172,6 +203,7 @@ private fun LetterStrip(letters: List<String>, chosen: Int?, onChoose: (Int?) ->
         letters.forEachIndexed { index, letter ->
             Box(
                 Modifier.weight(1f).semantics {
+                    selected = index == current
                     onClick("Jump to $letter") {
                         choose(index)
                         true
@@ -179,7 +211,17 @@ private fun LetterStrip(letters: List<String>, chosen: Int?, onChoose: (Int?) ->
                 },
                 Alignment.Center,
             ) {
-                Text(letter, fontSize = 12.sp, lineHeight = 12.sp, color = if (index == chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                val marked = index == current
+                val fill by animateColorAsState(if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0f), label = "letter")
+                Box(Modifier.requiredSize(22.dp).background(fill, CircleShape), Alignment.Center) {
+                    Text(
+                        letter,
+                        fontSize = 12.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = if (marked) FontWeight.Bold else null,
+                        color = if (marked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
