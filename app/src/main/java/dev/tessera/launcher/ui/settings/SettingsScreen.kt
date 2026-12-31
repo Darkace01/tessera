@@ -158,6 +158,7 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
     val settings = state.settings
     val installed by graph.apps.installed.collectAsStateWithLifecycle()
     var refresh by remember { mutableIntStateOf(0) }
+    var guardConsent by remember { mutableStateOf(false) }
     var confirmSort by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         refresh++
@@ -313,10 +314,15 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
                 if (granted.size < Access.entries.size) ActionRow("Set up permissions", detail = "Go through everything that's off in one go", tint = MaterialTheme.colorScheme.primary, onClick = onSetup)
                 Access.entries.forEach { access ->
                     PermissionRow(access.title, access.why, access in granted) {
-                        val opened = access.screens(context, graph).any { runCatching { context.startActivity(it) }.isSuccess }
-                        if (!opened) access.permission?.let(actions::requestPermission)
+                        if (access == Access.Guard && access !in granted) {
+                            guardConsent = true
+                        } else {
+                            val opened = access.screens(context, graph).any { runCatching { context.startActivity(it) }.isSuccess }
+                            if (!opened) access.permission?.let(actions::requestPermission)
+                        }
                     }
                 }
+                PrivacyPolicyRow()
             }
 
             AccordionSection(accordion, "Backup", "Save or restore your setup", Icons.Rounded.Save) {
@@ -328,6 +334,12 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
             }
             Hint("Tessera ${BuildConfig.VERSION_NAME}")
         }
+    }
+    if (guardConsent) {
+        GuardConsent({
+            guardConsent = false
+            Access.Guard.screens(context, graph).any { runCatching { context.startActivity(it) }.isSuccess }
+        }, { guardConsent = false })
     }
     if (confirmSort) {
         AlertDialog(
