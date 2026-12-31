@@ -24,7 +24,7 @@ Your drawers, cards, notes, tasks, feeds, saved articles, background photos, gam
 - **Place names.** Android's own geocoder turns your rough position into a town name. On most devices, Google provides it.
 - **News feeds.** If you add feeds, Tessera fetches them and their pictures directly from the sites that host them. Those sites see your IP address, as they would in a browser. Your list of feeds isn't sent anywhere.
 - **Replies.** Messages you send, and the auto-reply if you turn it on, go through the chat app they belong to.
-- **Assistant questions.** If you tap Ask in search, what you typed goes to your phone's assistant app. Tessera doesn't keep it.
+- **Assistant questions.** If you tap Ask in search, what you typed goes to your phone's assistant app. Tessera doesn't keep it. Versions before 0.13.0 also have an Assistant tab, which keeps your last 12 questions on your device until you clear them.
 - **Web and store searches** open in your browser, search app or app store.
 
 ## Your choices
