@@ -43,6 +43,7 @@ class LookAndSetupTest {
         val state = LauncherJson.decodeFromString(LauncherState.serializer(), """{"settings":{"iconStyle":"Mono"},"cards":[{"type":"note","id":"n","text":"Milk"}]}""")
         assertEquals(IconStyle.Lines, state.settings.iconStyle)
         assertFalse(state.settings.iconBackground)
+        assertFalse(state.settings.drawerIconBackground)
         assertEquals(listOf(Card.Note("n", "Milk")), state.cards)
     }
 

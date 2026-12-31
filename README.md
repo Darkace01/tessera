@@ -29,13 +29,18 @@ Touch and hold an app, a drawer or a card, then drag it to move it. Touch and ho
 
 ## Features
 
+- A letter strip that follows your place in All apps, with search at the bottom
 - Drawers that sort themselves, each with an animated icon and colour you can change, placed at the top, centre or bottom and to the left, centre or right
 - App suggestions, search with sums, unit conversion, timers and alarms
 - Cards: eight clock styles, weather, calendar, media, tasks, notes with to-dos, habits, breathing, battery, work timer, quick controls, pinned shortcuts, screen time, year in dots, dice, widgets
+- News from the RSS and Atom feeds you choose, to read and save inside the launcher
 - Chats with replies and mark as read, other notifications, and a tab that hands questions to the phone's assistant
 - Dot-style games: ping pong, snake, bricks, blocks and invaders
 - Focus now or on a schedule, with an optional auto-reply; daily limits, a screen time goal, app lock and hidden apps
 - Six themes, your own primary and background colour, icon styles, shapes and packs, highlighted important apps, your own icon for any app, fonts, text and icon size
+- App tiles in larger sizes with live information, six calendar designs and more weather designs
+- Ready-made looks, plus your own to save and share, with corners, spacing and photo backgrounds
+- A swipe-up action you choose, and usage details for each app
 - Animations: lively, gentle or off
 - Haptic feedback for taps, holds, swipes, drags and sliders, with adjustable strength or off
 
@@ -66,7 +71,7 @@ Compose is held at BOM 2026.09.00 because later versions need SDK platform 37.1.
 ## Code
 
 - `data/`: saved state and the pure functions that change it
-- `apps/`, `usage/`, `notify/`, `media/`, `weather/`, `calendar/`, `widgets/`: Android sources
+- `apps/`, `usage/`, `notify/`, `media/`, `weather/`, `calendar/`, `feeds/`, `widgets/`: Android sources
 - `guard/`: app lock, daily limits and focus
 - `ui/`: Compose screens; `PaneLayout.kt` picks the layout
 - `fixture/`: test app that posts a chat with reply and a media session

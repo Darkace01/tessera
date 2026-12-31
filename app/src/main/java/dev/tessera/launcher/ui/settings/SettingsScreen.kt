@@ -37,10 +37,12 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,10 +72,14 @@ import dev.tessera.launcher.BuildConfig
 import dev.tessera.launcher.apps.IconPackInfo
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.AppFont
+import dev.tessera.launcher.data.CORNERS
 import dev.tessera.launcher.data.ClockStyle
 import dev.tessera.launcher.data.DrawerPosition
 import dev.tessera.launcher.data.DrawerSide
+import dev.tessera.launcher.data.DrawerStyle
+import dev.tessera.launcher.data.GAPS
 import dev.tessera.launcher.data.HourFormat
+import dev.tessera.launcher.data.ICON_SIZES
 import dev.tessera.launcher.data.IconShape
 import dev.tessera.launcher.data.IconStyle
 import dev.tessera.launcher.data.LauncherJson
@@ -81,6 +87,7 @@ import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.SwipeDownAction
+import dev.tessera.launcher.data.SwipeUpAction
 import dev.tessera.launcher.data.ThemeMode
 import dev.tessera.launcher.data.autoSortAll
 import dev.tessera.launcher.data.reconcile
@@ -91,6 +98,7 @@ import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.cards.ClockFace
 import dev.tessera.launcher.ui.motion.Unfold
 import dev.tessera.launcher.ui.theme.Accents
@@ -188,6 +196,8 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
             if (!default) Banner("Make Tessera your home app", "Pressing home will open it", Icons.Rounded.Home, actions::becomeDefault)
             else if (granted.size < Access.entries.size) Banner("Finish setting up", (Access.entries.size - granted.size).let { if (it == 1) "1 permission is off" else "$it permissions are off" }, Icons.Rounded.CheckCircle, onSetup)
 
+            AccordionSection(accordion, "Looks", if (state.looks.isEmpty()) "Ready-made styles, or save and share yours" else "${state.looks.size} saved", Icons.Rounded.Style) { LooksRow(state) }
+
             AccordionSection(accordion, "Colours", "${settings.theme.name} theme, ${accentName(settings)}", Icons.Rounded.Palette) {
                 Label("Theme")
                 Choices(ThemeMode.entries, settings.theme, { it.name }) { mode -> set { it.copy(theme = mode) } }
@@ -199,6 +209,20 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
                         SliderRow("Wallpaper dimming", settings.wallpaperDim, 0f..0.9f) { dim -> set { it.copy(wallpaperDim = dim) } }
                     }
                 }
+            }
+
+            AccordionSection(accordion, "Background and shape", listOf("Wallpaper".takeIf { settings.showWallpaper } ?: "Photos", "corners ${settings.corners}", "spacing ${settings.gap}").joinToString(", "), Icons.Rounded.Wallpaper) {
+                Hint("Use your own photos, one for light themes and one for dark.")
+                PhotoRows()
+                Unfold(LocalWallpaperVisible.current) {
+                    Column {
+                        if (!settings.showWallpaper) SliderRow("Photo dimming", settings.wallpaperDim, 0f..0.9f) { dim -> set { it.copy(wallpaperDim = dim) } }
+                        SliderRow("Card opacity", settings.cardOpacity, 0.2f..1f) { value -> set { it.copy(cardOpacity = value) } }
+                        if (android.os.Build.VERSION.SDK_INT >= 31) SliderRow("Background blur", settings.backdropBlur.toFloat(), 0f..40f) { value -> set { it.copy(backdropBlur = value.roundToInt()) } }
+                    }
+                }
+                SliderRow("Rounded corners", settings.corners.toFloat(), CORNERS.first.toFloat()..CORNERS.last.toFloat()) { value -> set { it.copy(corners = value.roundToInt()) } }
+                SliderRow("Spacing", settings.gap.toFloat(), GAPS.first.toFloat()..GAPS.last.toFloat()) { value -> set { it.copy(gap = value.roundToInt()) } }
             }
 
             AccordionSection(accordion, "Icons", listOfNotNull(settings.iconStyle.title, "with backgrounds".takeIf { settings.iconBackground }, "size ${settings.iconSize}").joinToString(", "), Icons.Rounded.Apps) {
@@ -214,7 +238,7 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
                         set { if (pack == null) it.copy(iconPack = null) else it.copy(iconPack = pack.packageName, iconStyle = IconStyle.Colour) }
                     }
                 }
-                Hint("To make one app stand out, touch and hold it and choose Important app.")
+                Hint("To make one app bigger or stand out, touch and hold it and choose Tile size or Important app.")
             }
 
             AccordionSection(accordion, "Text and motion", "${settings.font.title}, ${settings.motion.title.lowercase()} animations", Icons.Rounded.TextFields) {
@@ -242,6 +266,11 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
             }
 
             AccordionSection(accordion, "Drawers", "${settings.drawerPosition.title}, ${settings.drawerSide.title.lowercase()}", Icons.Rounded.ViewAgenda) {
+                Label("Style")
+                Choices(DrawerStyle.entries, settings.drawerStyle, { it.title }) { style -> set { it.copy(drawerStyle = style) } }
+                Toggle("Backgrounds behind drawer icons", settings.drawerIconBackground) { on -> set { it.copy(drawerIconBackground = on) } }
+                Toggle("A different colour for each drawer", settings.rainbowDrawers) { on -> set { it.copy(rainbowDrawers = on) } }
+                Toggle("Close drawers when you leave", settings.closeOnLeave, "Your home screen is tidy when you come back") { on -> set { it.copy(closeOnLeave = on) } }
                 Label("Position")
                 Choices(DrawerPosition.entries, settings.drawerPosition, { it.title }) { position -> set { it.copy(drawerPosition = position) } }
                 Label("Side")
@@ -254,15 +283,19 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
             }
 
             AccordionSection(accordion, "Apps", if (state.hiddenKeys.isEmpty()) "Suggestions, notification counts, hidden apps" else "${state.hiddenKeys.size} hidden", Icons.Rounded.AutoAwesome) {
-                Toggle("Suggested apps", settings.showSuggestions, "What you usually open at this time of day") { on -> set { it.copy(showSuggestions = on) } }
+                Toggle("Suggested apps row", settings.showSuggestions, "The row at the top with what you usually open at this time") { on -> set { it.copy(showSuggestions = on) } }
+                Toggle("Live information on bigger tiles", settings.liveTiles, "Never shown for locked apps") { on -> set { it.copy(liveTiles = on) } }
                 Toggle("Notification counts", settings.showBadges) { on -> set { it.copy(showBadges = on) } }
                 ActionRow("Hidden apps", detail = "${state.hiddenKeys.size} hidden", onClick = {
                     if (graph.guard.canAuthenticate()) actions.authenticate("Show hidden apps", onHidden) else onHidden()
                 })
             }
 
-            AccordionSection(accordion, "Gestures", "Swipe down: ${settings.swipeDown.name.lowercase()}", Icons.Rounded.Swipe) {
-                Hint("Swipe up for all apps. Swipe down to close your drawers. When they're closed, swipe down opens:")
+            AccordionSection(accordion, "Gestures", "Up: ${settings.swipeUp.title.lowercase()}, down: ${settings.swipeDown.name.lowercase()}", Icons.Rounded.Swipe) {
+                Label("Swipe up")
+                Choices(SwipeUpAction.entries, settings.swipeUp, { it.title }) { action -> set { it.copy(swipeUp = action) } }
+                Label("Swipe down")
+                Hint("Swipe down to close your drawers. When they're closed, swipe down opens:")
                 Choices(SwipeDownAction.entries, settings.swipeDown, { it.name }) { action -> set { it.copy(swipeDown = action) } }
                 Toggle("Double tap to turn off the screen", settings.doubleTapToLock) { on -> set { it.copy(doubleTapToLock = on) } }
             }
@@ -431,10 +464,10 @@ private fun IconSizeRow(settings: Settings, sample: List<AppEntry>, onChange: (I
         Text("Icon size: ${size.roundToInt()}", color = MaterialTheme.colorScheme.onSurface)
         Slider(
             size, { size = it }, Modifier.semantics { contentDescription = "Icon size" },
-            valueRange = 20f..84f, steps = 15, onValueChangeFinished = { onChange(size.roundToInt()) },
+            valueRange = ICON_SIZES.first.toFloat()..ICON_SIZES.last.toFloat(), steps = 22, onValueChangeFinished = { onChange(size.roundToInt()) },
         )
-        Row(Modifier.fillMaxWidth().height(84.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-            sample.forEach { AppIcon(it, size.roundToInt().dp, settings.iconPack, settings.iconStyle) }
+        Row(Modifier.fillMaxWidth().height(maxOf(84, size.roundToInt()).dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+            sample.take(if (size > 80) 2 else 4).forEach { AppIcon(it, size.roundToInt().dp, settings.iconPack, settings.iconStyle) }
         }
     }
 }

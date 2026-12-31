@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -18,17 +19,25 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.toDrawable
@@ -56,6 +65,7 @@ import dev.tessera.launcher.ui.Home
 import dev.tessera.launcher.ui.IconLook
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.LocalAppGlyphs
+import dev.tessera.launcher.ui.LocalCardOpacity
 import dev.tessera.launcher.ui.LocalIconLook
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.theme.TesseraTheme
@@ -97,7 +107,7 @@ class MainActivity : FragmentActivity(), Actions {
         setContent {
             val state by graph.store.state.collectAsStateWithLifecycle()
             val current = state ?: return@setContent
-            TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale, current.settings.motion, current.settings.customAccent, current.settings.backdrop, current.settings.touchStrength) {
+            TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale, current.settings.motion, current.settings.customAccent, current.settings.backdrop, current.settings.touchStrength, current.settings.corners) {
                 val dark = isDark(current.settings.theme, current.settings.backdrop)
                 val view = LocalView.current
                 LaunchedEffect(dark) {
@@ -113,9 +123,15 @@ class MainActivity : FragmentActivity(), Actions {
                 val wallpaper = current.settings.showWallpaper
                 val background = MaterialTheme.colorScheme.background.toArgb()
                 LaunchedEffect(wallpaper, background) { applyWallpaper(wallpaper, background) }
+                val photos by graph.backdrops.version.collectAsStateWithLifecycle()
+                val photo by produceState<Bitmap?>(null, photos, dark) { value = graph.backdrops.load(dark) }
+                LaunchedEffect(wallpaper, current.settings.backdropBlur) { if (Build.VERSION.SDK_INT >= 31) window.setBackgroundBlurRadius(if (wallpaper) (current.settings.backdropBlur * resources.displayMetrics.density).toInt() else 0) }
                 val look = remember(current.settings, current.marks) { IconLook(current.settings.iconBackground, current.settings.iconShape, current.marks) }
                 val actions = remember { this@MainActivity as Actions }
-                CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides wallpaper, LocalAppGlyphs provides current.glyphs, LocalIconLook provides look) { Home(current, hinge, homePresses, snackbar) }
+                CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides (wallpaper || photo != null), LocalCardOpacity provides current.settings.cardOpacity, LocalAppGlyphs provides current.glyphs, LocalIconLook provides look) {
+                    photo?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().blur(current.settings.backdropBlur.dp), contentScale = ContentScale.Crop) }
+                    Home(current, hinge, homePresses, snackbar)
+                }
             }
         }
     }

@@ -45,6 +45,7 @@ class TileDragState(private val grid: LazyGridState) {
     internal var dock: LayoutCoordinates? = null
     internal var shift: (TileRef) -> Float = { 0f }
     internal val docked = HashMap<String, LayoutCoordinates>()
+    internal val packed = HashMap<TileRef, LayoutCoordinates>()
     lateinit var onDrop: (TileRef, TileRef) -> Unit
     lateinit var onHold: (TileRef) -> Unit
     lateinit var onArm: (TileRef) -> Unit
@@ -72,7 +73,7 @@ class TileDragState(private val grid: LazyGridState) {
             hit(position)?.let { TileRef.parse(it.key) }?.takeIf { it.section != held.section }?.let { onPass(held.section, it.section) }
             return
         }
-        target = dockHit(position) ?: hit(position)?.let { TileRef.parse(it.key) }
+        target = dockHit(position) ?: packed.entries.firstOrNull { (_, item) -> boundsOf(item)?.contains(position) == true }?.key ?: hit(position)?.let { TileRef.parse(it.key) }
     }
 
     internal fun release() {

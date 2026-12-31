@@ -70,6 +70,8 @@ import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.settings.FullPane
 import dev.tessera.launcher.ui.touch.IconButton
+import dev.tessera.launcher.ui.touch.LocalTouch
+import dev.tessera.launcher.ui.touch.Touch
 import dev.tessera.launcher.ui.touch.combinedClickable
 
 @Composable
@@ -141,8 +143,12 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
 @Composable
 private fun FloatingSearch(onSearch: () -> Unit, modifier: Modifier) {
     val source = remember { MutableInteractionSource() }
+    val touch = LocalTouch.current
     Surface(
-        onSearch,
+        {
+            touch?.play(Touch.Tap)
+            onSearch()
+        },
         modifier.widthIn(max = 420.dp).fillMaxWidth().height(56.dp).pressable(source, 0.97f),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,

@@ -74,7 +74,7 @@ fun isDark(mode: ThemeMode, backdrop: Int? = null) = when {
 }
 
 @Composable
-fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float = 1f, motion: Motion = Motion.Gentle, customAccent: Int? = null, backdrop: Int? = null, touch: Float = 0f, content: @Composable () -> Unit) {
+fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float = 1f, motion: Motion = Motion.Gentle, customAccent: Int? = null, backdrop: Int? = null, touch: Float = 0f, corners: Int = 20, content: @Composable () -> Unit) {
     val dark = isDark(mode, backdrop)
     val ground = backdrop?.let { Color(it) }
     val context = LocalContext.current
@@ -164,10 +164,10 @@ fun TesseraTheme(mode: ThemeMode, accent: Int, font: AppFont, textScale: Float =
     MaterialTheme(
         colorScheme = colors.eased(motion != Motion.Off),
         shapes = Shapes(
-            small = RoundedCornerShape(8.dp),
-            medium = RoundedCornerShape(14.dp),
-            large = RoundedCornerShape(20.dp),
-            extraLarge = RoundedCornerShape(28.dp),
+            small = RoundedCornerShape((corners * 0.4f).dp),
+            medium = RoundedCornerShape((corners * 0.7f).dp),
+            large = RoundedCornerShape(corners.dp),
+            extraLarge = RoundedCornerShape((corners * 1.4f).dp),
         ),
         typography = Typography(
             displayLarge = TextStyle(fontWeight = FontWeight.Light, fontSize = 64.sp, lineHeight = 68.sp, letterSpacing = (-2).sp, fontFeatureSettings = "tnum"),

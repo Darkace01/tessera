@@ -33,6 +33,7 @@ import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.ui.theme.Accents
 import dev.tessera.launcher.ui.touch.FilterChip
 import dev.tessera.launcher.ui.touch.selectable
+import androidx.compose.runtime.compositionLocalOf
 
 @Composable
 fun accentColour(index: Int?): Color? {
@@ -40,8 +41,12 @@ fun accentColour(index: Int?): Color? {
     return if (MaterialTheme.colorScheme.background.luminance() < 0.4f) accent.onDark else accent.onLight
 }
 
+val LocalDrawerHue = compositionLocalOf<Int?> { null }
+
 @Composable
-fun Drawer.tint(): Color = accentColour(accent) ?: MaterialTheme.colorScheme.primary
+fun Drawer.tint(): Color = accentColour(accent ?: LocalDrawerHue.current?.let { HUES[it % HUES.size] }) ?: MaterialTheme.colorScheme.primary
+
+private val HUES = listOf(6, 8, 0, 7, 9, 3, 4, 1, 2)
 
 @Composable
 fun GlyphPicker(chosen: Glyph?, automatic: String, tint: Color, onPick: (Glyph?) -> Unit, modifier: Modifier = Modifier) {

@@ -6,12 +6,15 @@ APPS
 • Give each drawer its own animated icon and colour
 • Line drawers up at the top, centre or bottom, to the left, centre or right
 • Swipe up for every app from A to Z, swipe down to close your drawers
+• A letter strip that follows your place in the list, with search within reach at the bottom
+• Larger app tiles that show live information
 • Suggestions for this time of day
 • Search apps, contacts and settings, do sums, convert units, set timers and alarms
 • Pin shortcuts such as "New message"
 
 CARDS
-• Hourly weather, calendar, music, tasks, notes with to-dos and countdowns
+• News from the feeds you choose, to read and save
+• Hourly weather, six calendar designs, music, tasks, notes with to-dos and countdowns
 • Habits with streaks, a breathing exercise and your battery
 • Work timer with breaks
 • Torch, Wi-Fi, Bluetooth and Do not disturb
@@ -33,6 +36,9 @@ YOUR STYLE
 • Pick your own primary and background colour
 • Give important apps a border or background
 • Line, black and white, grey or colour icons, icon packs, or your own pick for any app
+• Ready-made looks, or save and share your own
+• Photo backgrounds, corners and spacing
+• Haptic feedback with adjustable strength
 • Animations throughout: lively, gentle or off
 • Choose the font, text size and icon size
 
@@ -43,6 +49,6 @@ EVERY SCREEN
 Made for phones, foldables and tablets. Panes sit side by side when there's room and split at the fold.
 
 PRIVATE
-No ads, no account, no tracking. Your messages, usage and notes are handled on your device. To show the weather, a rough position is sent to Open-Meteo.
+No ads, no account, no tracking. Your messages, usage and notes are handled on your device. To show the weather, a rough position is sent to Open-Meteo. News comes straight from the sites you add.
 
 Tessera can use Android's accessibility service to apply app locks, limits and focus when you open apps from outside the home screen, to turn off the screen when you double tap, and to open the notification shade. It's optional and can't read what's on your screen.

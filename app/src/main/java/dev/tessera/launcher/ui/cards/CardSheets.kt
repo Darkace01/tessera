@@ -61,6 +61,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.RssFeed
 
 private class ProviderRow(val info: AppWidgetProviderInfo, val app: String, val label: String)
 
@@ -94,8 +95,9 @@ fun AddCardSheet(state: LauncherState, onDismiss: () -> Unit) {
             if (state.cards.none { it is Card.Dice }) item { ActionRow("Dice and coin", Icons.Rounded.Casino, onClick = { add { Card.Dice(it) } }) }
             item { ActionRow("Countdown", Icons.Rounded.Event, onClick = { countdown = true }) }
             if (state.cards.none { it is Card.Clock }) item { ActionRow("Clock", Icons.Rounded.Schedule, onClick = { add { Card.Clock(it) } }) }
+            if (state.cards.none { it is Card.News }) item { ActionRow("News", Icons.Rounded.RssFeed, "Follow websites with RSS", onClick = { add { Card.News(it) } }) }
             if (state.cards.none { it is Card.Weather }) item { ActionRow("Weather", Icons.Rounded.Cloud, onClick = { add { Card.Weather(it) } }) }
-            if (state.cards.none { it is Card.Calendar }) item { ActionRow("Calendar", Icons.Rounded.CalendarMonth, onClick = { add { Card.Calendar(it) } }) }
+            item { ActionRow("Calendar", Icons.Rounded.CalendarMonth, onClick = { add { Card.Calendar(it) } }) }
             if (state.cards.none { it is Card.Media }) item { ActionRow("Media", Icons.Rounded.MusicNote, onClick = { add { Card.Media(it) } }) }
             if (state.cards.none { it is Card.ScreenTime }) item { ActionRow("Screen time", Icons.Rounded.HourglassBottom, onClick = { add { Card.ScreenTime(it) } }) }
             if (state.cards.none { it is Card.Timer }) item { ActionRow("Work timer", Icons.Rounded.Timer, "25 minutes of work, 5 minutes of rest", onClick = { add { Card.Timer(it) } }) }

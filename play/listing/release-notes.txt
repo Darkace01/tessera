@@ -1,5 +1,6 @@
-• Clean icons without backgrounds, smaller sizes, and highlights for important apps
-• Your own primary and background colour, and redesigned settings
-• Drag drawers, cards and dock apps to rearrange them
-• Mark chats as read, and ask your phone's assistant from its own tab
-• Bigger album art, to-dos in notes, a dot clock and five dot games
+• All apps highlights the current letter and has a search bar at the bottom
+• News cards from the feeds you choose
+• Larger, live app tiles, plus new calendar and weather designs
+• Ready-made looks to save and share, photo backgrounds, corners and spacing
+• Haptic feedback with adjustable strength
+• Choose what swiping up does, and see usage for each app

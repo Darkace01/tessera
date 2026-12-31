@@ -1,6 +1,7 @@
 package dev.tessera.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -70,19 +71,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.SwipeDownAction
+import dev.tessera.launcher.data.SwipeUpAction
 import dev.tessera.launcher.data.addDrawer
+import dev.tessera.launcher.data.collapseAll
+import dev.tessera.launcher.games.GameKind
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.guard.GuardService
 import dev.tessera.launcher.ui.cards.CardsPane
 import dev.tessera.launcher.ui.cards.NoteScreen
 import dev.tessera.launcher.ui.cards.rememberMinute
 import dev.tessera.launcher.ui.conversations.ConversationsPane
+import dev.tessera.launcher.ui.feeds.FeedScreen
 import dev.tessera.launcher.ui.games.GamesScreen
 import dev.tessera.launcher.ui.motion.LocalPaneActive
 import dev.tessera.launcher.ui.motion.appear
@@ -111,7 +118,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import dev.tessera.launcher.games.GameKind
 
 @Composable
 fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar: SnackbarHostState) {
@@ -127,6 +133,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
 
     var overlay by rememberSaveable { mutableStateOf(Overlay.None) }
     var menuFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var menuSuggested by rememberSaveable { mutableStateOf(false) }
     var drawerMenu by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var dockEditing by rememberSaveable { mutableStateOf(false) }
@@ -186,6 +193,9 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
         if (!resumed || !state.onboarded || state.setupSeen || !actions.isDefault()) return@LaunchedEffect
         if (missingAccess(graph).isEmpty()) actions.edit { it.copy(setupSeen = true) } else overlay = Overlay.Setup
     }
+    val host = LocalActivity.current
+    val closing by rememberUpdatedState(state.settings.closeOnLeave)
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (closing && host?.isChangingConfigurations != true) actions.edit { it.collapseAll(true) } }
     val still = state.settings.motion == Motion.Off
     val depth by animateFloatAsState(if (overlay == Overlay.None || still) 1f else 0.94f, lively(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "depth")
     val slide = lively<IntOffset>(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
@@ -193,7 +203,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
     val sinking: (Int) -> ExitTransition = { part -> if (still) ExitTransition.None else fadeOut() + slideOutVertically(slide) { it / part } }
 
     val background = MaterialTheme.colorScheme.background
-    val scrim = if (state.settings.showWallpaper) Modifier.background(background.copy(alpha = state.settings.wallpaperDim)) else Modifier
+    val scrim = if (LocalWallpaperVisible.current) Modifier.background(background.copy(alpha = state.settings.wallpaperDim)) else Modifier
     BoxWithConstraints(Modifier.fillMaxSize().then(scrim)) {
         val layout = paneLayout(maxWidth.value, maxHeight.value, hinge)
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -228,11 +238,27 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                         actions.message("Turn on the guard service in Settings to turn off the screen this way.")
                     }
                 },
-                onAppMenu = { menuFor = it.key },
+                onAppMenu = {
+                    menuSuggested = false
+                    menuFor = it.key
+                },
+                onSuggestedMenu = {
+                    menuSuggested = true
+                    menuFor = it.key
+                },
                 onGames = { overlay = Overlay.Games },
                 onDrawerMenu = { drawerMenu = it.id },
                 onNewDrawer = { naming = true },
                 onAllApps = { overlay = Overlay.All },
+                onNews = { overlay = Overlay.News },
+                onSwipeUp = {
+                    when (state.settings.swipeUp) {
+                        SwipeUpAction.Apps -> overlay = Overlay.All
+                        SwipeUpAction.Search -> overlay = Overlay.Search
+                        SwipeUpAction.Notifications -> if (!GuardService.openShade()) actions.message("Turn on the guard service in Settings to use this gesture.")
+                        SwipeUpAction.Nothing -> Unit
+                    }
+                },
                 onAddToDock = { overlay = Overlay.Dock },
                 dockEditing = dockEditing,
                 onDockEditing = { dockEditing = it },
@@ -323,6 +349,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                     val chosen = remember { GameKind.entries.firstOrNull { it.name == openNote } }
                     GamesScreen(state, chosen) { overlay = Overlay.None }
                 }
+                Overlay.News -> FeedScreen(state) { overlay = Overlay.None }
                 Overlay.Hidden -> HiddenAppsScreen(state, installed) { overlay = Overlay.Settings }
                 else -> Unit
             } }
@@ -331,10 +358,13 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
         if (!state.onboarded) Welcome()
     }
 
-    menuFor?.let { key -> model.entries[key]?.let { AppSheet(it, state, {
+    menuFor?.let { key -> model.entries[key]?.let { AppSheet(it, state, menuSuggested, {
         overlay = Overlay.None
         dockEditing = true
-    }) { menuFor = null } } }
+    }) {
+        menuFor = null
+        menuSuggested = false
+    } } }
     drawerMenu?.let { id -> DrawerSheet(id, state) { drawerMenu = null } }
     if (naming) {
         TextPrompt("New drawer", "", "Create", onDismiss = { naming = false }) { name ->
