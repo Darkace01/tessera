@@ -33,4 +33,4 @@ You can withdraw any permission in Android settings. Uninstalling Tessera delete
 
 ## Contact
 
-ADD A CONTACT EMAIL BEFORE PUBLISHING
+Email beeresoftwares@gmail.com with any question about this policy or your data.

@@ -51,3 +51,5 @@ PRIVATE
 No ads, no account, no tracking. Your messages, usage and notes are handled on your device. To show the weather, a rough position is sent to Open-Meteo. News comes straight from the sites you add.
 
 Tessera can use Android's accessibility service to apply app locks, limits and focus when you open apps from outside the home screen, to turn off the screen when you double tap, and to open the notification shade. It's optional and can't read what's on your screen.
+
+Inspired by Ratio launcher. Tessera is an independent app and isn't affiliated with it.

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -83,6 +84,31 @@ fun missingAccess(graph: Graph): List<Access> = Access.entries.filterNot { it.gr
 
 fun nextScreen(missing: List<Access>, after: Access?): Access? = missing.firstOrNull { it.permission == null && (after == null || it > after) }
 
+const val PRIVACY_POLICY_URL = "https://beere-softwares.github.io/tessera/privacy/"
+
+@Composable
+fun PrivacyPolicyRow() {
+    val actions = LocalActions.current
+    ActionRow("Privacy policy", detail = "What Tessera reads and where it goes", onClick = { actions.open(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) })
+}
+
+@Composable
+fun GuardConsent(onAgree: () -> Unit, onDecline: () -> Unit) {
+    AlertDialog(
+        onDecline,
+        title = { Text("Use the accessibility service?") },
+        text = {
+            Text(
+                "Tessera uses Android's accessibility service to see which app comes to the front, so app locks, time limits and focus work everywhere. It also uses it to turn the screen off on double tap and to open the notification shade.\n\n" +
+                    "It can't read what is on your screen. The name of the open app is only used on this phone and is never sent or shared.\n\n" +
+                    "If you agree, turn on Tessera guard and gestures on the next page. You can turn it off there at any time.",
+            )
+        },
+        confirmButton = { TextButton(onAgree) { Text("Agree") } },
+        dismissButton = { TextButton(onDecline) { Text("No thanks") } },
+    )
+}
+
 @Composable
 fun SetupScreen(onDone: () -> Unit) {
     val context = LocalContext.current
@@ -91,9 +117,10 @@ fun SetupScreen(onDone: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var waiting by rememberSaveable { mutableStateOf<Access?>(null) }
     var left by rememberSaveable { mutableStateOf(false) }
+    var consent by rememberSaveable { mutableStateOf(false) }
     val missing = remember(refresh) { missingAccess(graph) }
 
-    fun visit(access: Access) {
+    fun openScreen(access: Access) {
         waiting = access
         left = false
         val opened = access.screens(context, graph).any { runCatching { context.startActivity(it) }.isSuccess }
@@ -101,6 +128,9 @@ fun SetupScreen(onDone: () -> Unit) {
             waiting = null
             actions.message("Couldn't open that settings page")
         }
+    }
+    fun visit(access: Access) {
+        if (access == Access.Guard) consent = true else openScreen(access)
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         refresh++
@@ -115,6 +145,12 @@ fun SetupScreen(onDone: () -> Unit) {
         onPauseOrDispose { left = waiting != null }
     }
 
+    if (consent) {
+        GuardConsent({
+            consent = false
+            openScreen(Access.Guard)
+        }, { consent = false })
+    }
     FullPane("Set up Tessera", onDone) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             Text(
@@ -136,6 +172,7 @@ fun SetupScreen(onDone: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            PrivacyPolicyRow()
             if (Build.VERSION.SDK_INT >= 33 && missing.any { it.permission == null }) {
                 ActionRow(
                     "Is a switch greyed out?",
