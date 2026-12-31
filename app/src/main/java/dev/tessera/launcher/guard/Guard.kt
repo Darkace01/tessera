@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.Settings
 import dev.tessera.launcher.data.LauncherState
@@ -21,8 +22,13 @@ class Guard(private val context: Context, private val store: StateStore, private
 
     private val exempt: Set<String> by lazy {
         val dialer = context.packageManager.resolveActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:")), 0)?.activityInfo?.packageName
-        setOfNotNull(dialer, "com.android.phone", "com.android.server.telecom", "com.android.emergency", "com.android.systemui", context.packageName)
+        setOfNotNull(dialer, context.packageName) + SYSTEM_PARTS + systemLaunchers()
     }
+
+    private fun systemLaunchers(): List<String> =
+        context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .filter { it.priority >= 0 && it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
+            .map { it.activityInfo.packageName }
 
     fun canAuthenticate() = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
 
@@ -77,5 +83,17 @@ class Guard(private val context: Context, private val store: StateStore, private
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val component = ComponentName(context, GuardService::class.java)
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
+    }
+
+    private companion object {
+        val SYSTEM_PARTS = setOf(
+            "com.android.phone",
+            "com.android.server.telecom",
+            "com.android.emergency",
+            "com.android.systemui",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+            "com.android.intentresolver",
+        )
     }
 }
