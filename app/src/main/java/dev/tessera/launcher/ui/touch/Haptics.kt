@@ -14,10 +14,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlin.math.roundToInt
 
 enum class Touch(val weight: Float, val millis: Long) {
-    Step(0.45f, 8), Tap(0.6f, 12), Confirm(0.8f, 18), Reject(0.8f, 18), Hold(1f, 26)
+    Step(0.65f, 14), Tap(0.85f, 22), Confirm(0.95f, 30), Reject(0.95f, 30), Hold(1f, 45)
 }
 
-fun touchScale(touch: Touch, strength: Float): Float = if (strength <= 0f) 0f else touch.weight * (0.2f + 0.8f * strength.coerceAtMost(1f))
+fun touchScale(touch: Touch, strength: Float): Float = if (strength <= 0f) 0f else touch.weight * (0.4f + 0.6f * strength.coerceAtMost(1f))
 
 class TouchGate(private val gap: Long = 35) {
     private var last = Long.MIN_VALUE / 2

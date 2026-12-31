@@ -56,6 +56,9 @@ import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Motion
+import dev.tessera.launcher.data.during
+import dev.tessera.launcher.data.packageOf
+import dev.tessera.launcher.data.pairOf
 import dev.tessera.launcher.data.recordLaunch
 import dev.tessera.launcher.guard.GuardActivity
 import dev.tessera.launcher.guard.Verdict
@@ -67,10 +70,12 @@ import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.LocalAppGlyphs
 import dev.tessera.launcher.ui.LocalCardOpacity
 import dev.tessera.launcher.ui.LocalIconLook
+import dev.tessera.launcher.ui.LocalPairs
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.OPENING_LIMIT
 import dev.tessera.launcher.ui.Opening
 import dev.tessera.launcher.ui.OpeningApp
+import dev.tessera.launcher.ui.cards.rememberMinute
 import dev.tessera.launcher.ui.theme.TesseraTheme
 import dev.tessera.launcher.ui.theme.isDark
 import java.time.LocalTime
@@ -112,7 +117,9 @@ class MainActivity : FragmentActivity(), Actions {
         }
         setContent {
             val state by graph.store.state.collectAsStateWithLifecycle()
-            val current = state ?: return@setContent
+            val saved = state ?: return@setContent
+            val minute = rememberMinute()
+            val current = remember(saved, minute) { saved.during(System.currentTimeMillis()) }
             TesseraTheme(current.settings.theme, current.settings.accent, current.settings.font, current.settings.textScale, current.settings.motion, current.settings.customAccent, current.settings.backdrop, current.settings.touchStrength, current.settings.corners) {
                 val dark = isDark(current.settings.theme, current.settings.backdrop)
                 val view = LocalView.current
@@ -134,9 +141,9 @@ class MainActivity : FragmentActivity(), Actions {
                 LaunchedEffect(wallpaper, current.settings.backdropBlur) { if (Build.VERSION.SDK_INT >= 31) window.setBackgroundBlurRadius(if (wallpaper) (current.settings.backdropBlur * resources.displayMetrics.density).toInt() else 0) }
                 val look = remember(current.settings, current.marks) { IconLook(current.settings.iconBackground, current.settings.iconShape, current.marks) }
                 val actions = remember { this@MainActivity as Actions }
-                CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides (wallpaper || photo != null), LocalCardOpacity provides current.settings.cardOpacity, LocalAppGlyphs provides current.glyphs, LocalIconLook provides look) {
+                CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides (wallpaper || photo != null), LocalCardOpacity provides current.settings.cardOpacity, LocalAppGlyphs provides current.glyphs, LocalIconLook provides look, LocalPairs provides current.pairs) {
                     photo?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().blur(current.settings.backdropBlur.dp), contentScale = ContentScale.Crop) }
-                    Home(current, hinge, homePresses, snackbar)
+                    Home(current, saved, hinge, homePresses, snackbar)
                     OpeningApp({ opening }, current.settings)
                 }
             }
@@ -206,11 +213,14 @@ class MainActivity : FragmentActivity(), Actions {
     override fun launch(entry: AppEntry, bounds: Rect?) {
         if (opening != null) return
         lifecycleScope.launch {
-            val verdict = graph.guard.check(entry.packageName)
-            if (verdict != Verdict.Allow) {
-                GuardActivity.show(this@MainActivity, entry.packageName, verdict, entry.key)
+            val pair = graph.store.current().pairOf(entry.key)
+            for (name in pair?.members?.map(::packageOf) ?: listOf(entry.packageName)) {
+                val verdict = graph.guard.check(name)
+                if (verdict == Verdict.Allow) continue
+                GuardActivity.show(this@MainActivity, name, verdict, entry.key)
                 return@launch
             }
+            if (pair != null) return@launch graph.openPair(this@MainActivity, pair)
             val grows = bounds != null && !entry.isWork && graph.store.current().settings.motion != Motion.Off
             val mine = if (grows && opening == null) Opening(entry, bounds) else null
             if (mine != null) {

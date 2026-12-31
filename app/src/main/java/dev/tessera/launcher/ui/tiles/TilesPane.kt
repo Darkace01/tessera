@@ -162,6 +162,10 @@ fun tilesModel(state: LauncherState, installed: List<AppEntry>, focused: Boolean
         .filter { !focused || it.packageName in state.focus.allowed }
         .map { app -> state.appPrefs[app.key]?.label?.let { app.copy(label = it) } ?: app }
         .associateBy { it.key }
+        .let { apps ->
+            val pairs = state.pairs.mapNotNull { it.entry(apps) }
+            if (pairs.isEmpty()) apps else (apps.values + pairs).sortedBy { it.label.lowercase() }.associateBy { it.key }
+        }
     return TilesModel(
         entries = entries,
         favourites = state.favourites.mapNotNull(entries::get),
@@ -327,7 +331,7 @@ fun TilesPane(
             if (focused) {
                 item(key = "top", span = { GridItemSpan(maxLineSpan) }, contentType = "top") {
                     Text(
-                        focusLabel(state.focus.until(now)),
+                        focusLabel(state.focus.modeAt(now).name, state.focus.until(now)),
                         Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -502,10 +506,10 @@ fun rememberPullConnection(grid: LazyGridState, onPush: (() -> Unit)? = null, on
     }
 }
 
-private fun focusLabel(endsAt: Long) = if (endsAt == Long.MAX_VALUE) {
-    "Focus"
+private fun focusLabel(name: String, endsAt: Long) = if (endsAt == Long.MAX_VALUE) {
+    name
 } else {
-    "Focus until " + DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(Instant.ofEpochMilli(endsAt).atZone(ZoneId.systemDefault()))
+    "$name until " + DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(Instant.ofEpochMilli(endsAt).atZone(ZoneId.systemDefault()))
 }
 
 @Composable
@@ -621,7 +625,7 @@ private fun DrawerHeader(
     ) {
         if (centred) Box(Modifier.size(28.dp))
         Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp, if (centred) Alignment.CenterHorizontally else Alignment.Start), Alignment.CenterVertically) {
-            if (!plain) Box(Modifier.size(36.dp).background((if (filled) ink else tint).copy(alpha = chip), RoundedCornerShape((settings.corners * 0.55f).dp)), Alignment.Center) {
+            if (!plain || drawer.glyph != null) Box(Modifier.size(36.dp).background((if (filled) ink else tint).copy(alpha = chip), RoundedCornerShape((settings.corners * 0.55f).dp)), Alignment.Center) {
                 GlyphIcon(drawer.shownGlyph, if (settings.drawerIconBackground) 23.dp else 27.dp, if (filled) ink else tint, trigger = drawer.collapsed, wait = place * 70, repeatAfter = 7_000)
             }
             Text(

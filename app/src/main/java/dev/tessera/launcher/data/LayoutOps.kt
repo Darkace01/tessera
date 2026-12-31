@@ -32,6 +32,7 @@ private fun LauncherState.migrateRenamed(installed: List<AppEntry>): LauncherSta
         favourites = favourites.renamed(),
         appPrefs = appPrefs.renamed(),
         launches = launches.renamed(),
+        pairs = pairs.map { it.copy(first = renames[it.first] ?: it.first, second = renames[it.second] ?: it.second) },
     )
 }
 
@@ -70,7 +71,10 @@ private fun LauncherState.placeNew(installed: List<AppEntry>): LauncherState {
     return copy(drawers = result)
 }
 
-fun LauncherState.forgetPackage(profileKey: String): LauncherState = copy(
+fun LauncherState.forgetPackage(profileKey: String): LauncherState = pairs.filter { pair -> pair.members.any { profileKeyOf(it) == profileKey } }
+    .fold(this) { state, pair -> state.removePair(pair.id) }.forgetApps(profileKey)
+
+private fun LauncherState.forgetApps(profileKey: String): LauncherState = copy(
     drawers = drawers.map { drawer -> drawer.copy(apps = drawer.apps.filterNot { profileKeyOf(it) == profileKey }) },
     favourites = favourites.filterNot { profileKeyOf(it) == profileKey },
     launches = launches.filterKeys { profileKeyOf(it) != profileKey },
@@ -78,21 +82,25 @@ fun LauncherState.forgetPackage(profileKey: String): LauncherState = copy(
 )
 
 private fun LauncherState.keepLocks(drawers: List<Drawer>): LauncherState =
-    drawers.filter { it.locked }.flatMap { it.apps }.fold(this) { state, key -> state.updateApp(key) { it.copy(locked = true) } }
+    drawers.filter { it.locked }.flatMap { it.apps }.fold(this) { state, key -> state.lock(key) }
+
+private fun LauncherState.lock(key: String): LauncherState =
+    (pairOf(key)?.members ?: listOf(key)).fold(this) { state, member -> state.updateApp(member) { it.copy(locked = true) } }
 
 val DrawerCategory.drawerId get() = if (this == DrawerCategory.Other) APP_BOX_ID else "auto:$name"
 
 fun LauncherState.autoSortAll(installed: List<AppEntry>): LauncherState {
     val looks = drawers.associateBy { it.id }
     val sorted = keepLocks(drawers).copy(drawers = emptyList(), settings = settings.copy(autoSort = true)).reconcile(installed)
-    return sorted.copy(drawers = sorted.drawers.map { it.copy(glyph = looks[it.id]?.glyph, accent = looks[it.id]?.accent) })
+    val dressed = sorted.copy(pairs = emptyList(), drawers = sorted.drawers.map { it.copy(glyph = looks[it.id]?.glyph, accent = looks[it.id]?.accent) })
+    return pairs.fold(dressed) { state, pair -> state.addPair(pair) }
 }
 
 fun LauncherState.moveApp(key: String, drawerId: String, before: String? = null): LauncherState {
     val target = drawers.firstOrNull { it.id == drawerId } ?: return this
     if (key == before) return this
     val leavingLock = !target.locked && drawers.any { it.locked && key in it.apps }
-    val base = if (leavingLock) updateApp(key) { it.copy(locked = true) } else this
+    val base = if (leavingLock) lock(key) else this
     return base.copy(
         drawers = drawers.map { drawer ->
             val without = drawer.apps - key
@@ -118,6 +126,11 @@ fun LauncherState.orderDrawers(ids: List<String>): LauncherState = copy(drawers 
 fun LauncherState.orderFavourites(keys: List<String>): LauncherState = copy(favourites = favourites.inOrder(keys) { it })
 
 fun LauncherState.orderCards(ids: List<String>): LauncherState = copy(cards = cards.inOrder(ids) { it.id })
+
+fun LauncherState.orderShownCards(ids: List<String>): LauncherState {
+    val shown = cards.filter { it.id in ids }.inOrder(ids) { it.id }.iterator()
+    return orderCards(cards.map { if (it.id in ids) shown.next().id else it.id })
+}
 
 private fun <T> List<T>.inOrder(ids: List<String>, id: (T) -> String): List<T> {
     val places = ids.withIndex().associate { it.value to it.index }
@@ -214,7 +227,7 @@ fun LauncherState.restore(backup: LauncherState): LauncherState = backup.copy(
     onboarded = true,
     cards = backup.cards.filterNot { it is Card.Widget } + cards.filterIsInstance<Card.Widget>(),
     launches = launches,
-    focus = backup.focus.idle(),
+    focus = backup.focus.idle().copy(log = focus.log, loggedUntil = focus.loggedUntil),
     timer = timer,
     shortcuts = shortcuts,
     setupSeen = setupSeen,

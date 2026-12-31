@@ -142,6 +142,13 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or if (quiet) Intent.FLAG_ACTIVITY_NO_ANIMATION else 0)
         .apply { sourceBounds = bounds }
 
+    suspend fun launchPair(host: Activity, first: AppEntry, second: AppEntry): Boolean {
+        if (!launch(first, null, null, host)) return false
+        delay(PAIR_GAP)
+        val beside = openIntent(second, null, false).addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+        return runCatching { host.startActivity(beside) }.isSuccess
+    }
+
     fun showInfo(entry: AppEntry) {
         runCatching { launcherApps.startAppDetailsActivity(entry.component, entry.user(), null, null) }
     }
@@ -198,4 +205,8 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
     private fun AppEntry.user(): UserHandle = users.getUserForSerialNumber(userSerial) ?: Process.myUserHandle()
 
     private val AppEntry.component get() = ComponentName(packageName, className)
+
+    private companion object {
+        const val PAIR_GAP = 600L
+    }
 }

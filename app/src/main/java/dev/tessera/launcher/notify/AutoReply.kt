@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import dev.tessera.launcher.data.FocusState
 import dev.tessera.launcher.data.StateStore
+import dev.tessera.launcher.data.during
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -24,8 +25,8 @@ class AutoReply(context: Context, private val store: StateStore, private val hub
 
     fun consider(conversation: Conversation) {
         scope.launch {
-            val focus = store.current().focus
             val now = System.currentTimeMillis()
+            val focus = store.current().during(now).focus
             if (conversation.reply == null || !shouldAutoReply(focus, conversation, now)) return@launch
             val first = lock.withLock {
                 val session = focus.session(now)

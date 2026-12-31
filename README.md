@@ -34,14 +34,19 @@ Touch and hold an app, a drawer or a card, then drag it to move it. Touch and ho
 
 - A letter strip that follows your place in All apps, with search at the bottom
 - Drawers that sort themselves, each with an animated icon and colour you can change, placed at the top, centre or bottom and to the left, centre or right
-- App suggestions, search with sums, unit conversion, timers and alarms
-- Cards: eight clock styles, weather, calendar, media, tasks, notes with to-dos, habits, breathing, battery, work timer, quick controls, pinned shortcuts, screen time, year in dots, dice, widgets
+- App suggestions, search with sums, unit conversion, timers, alarms and quick tasks and notes, such as `task call Ada tomorrow at 5`
+- Cards: eight clock styles, weather, calendar, media, tasks with reminders and repeats, a weekly review, notes with to-dos, habits, breathing, battery, work timer, quick controls, pinned shortcuts, screen time, year in dots, dice, widgets
 - News from the RSS and Atom feeds you choose, to read and save inside the launcher
 - Chats with replies and mark as read and other notifications
 - Dot-style games: ping pong, snake, bricks, blocks and invaders
-- Focus now or on a schedule, with an optional auto-reply; daily limits, a screen time goal, app lock and hidden apps
+- Focus now, on a schedule or from a Quick Settings tile, with modes such as Work and Sleep that each have their own apps, drawers, cards, look and auto-reply
+- A pause before opening apps you choose, daily limits, a screen time goal, app lock and hidden apps
+- A notification digest that holds back the apps you choose and delivers them together at set times
+- App pairs: one tile that opens two apps side by side, where the device supports split screen
+- Automatic daily or weekly backups to a folder you choose
 - A hands-on tour the first time you open it, and again from Settings
 - Six themes, your own primary and background colour, icon styles, shapes and packs, highlighted important apps, your own icon for any app, fonts, text and icon size
+- Widget access asked for once, in setup; widget previews when you add one, and handles on the edges to resize it
 - App tiles in larger sizes with live information, six calendar designs and more weather designs
 - Ready-made looks, plus your own to save and share, with corners, spacing and photo backgrounds
 - A swipe-up action you choose, and usage details for each app
@@ -76,7 +81,7 @@ Compose is held at BOM 2026.09.00 because later versions need SDK platform 37.1.
 
 - `data/`: saved state and the pure functions that change it
 - `apps/`, `usage/`, `notify/`, `media/`, `weather/`, `calendar/`, `feeds/`, `widgets/`: Android sources
-- `guard/`: app lock, daily limits and focus
+- `guard/`: app lock, daily limits, pauses and focus
 - `ui/`: Compose screens; `PaneLayout.kt` picks the layout
 - `fixture/`: test app that posts a chat with reply and a media session
 - `scripts/`: emulator setup and a UI driver

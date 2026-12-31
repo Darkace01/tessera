@@ -22,8 +22,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,12 +39,15 @@ import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.AppFont
 import dev.tessera.launcher.data.IconStyle
 import dev.tessera.launcher.data.ThemeMode
+import dev.tessera.launcher.data.packageOf
+import dev.tessera.launcher.data.pairOf
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.theme.TesseraTheme
 import dev.tessera.launcher.ui.touch.Button
 import dev.tessera.launcher.ui.touch.TextButton
 import dev.tessera.launcher.usage.formatDuration
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class GuardActivity : FragmentActivity() {
@@ -50,6 +56,7 @@ class GuardActivity : FragmentActivity() {
     private var launchKey: String? = null
     private var prompting = false
     private var autoPrompted = false
+    private var openingPair = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +69,12 @@ class GuardActivity : FragmentActivity() {
                     entry = graph.apps.findByPackage(packageToGuard),
                     verdict = verdict,
                     used = graph.usage.today.value[packageToGuard] ?: 0,
+                    wait = graph.store.state.value?.pauses?.get(packageToGuard) ?: 0,
                     secure = graph.guard.canAuthenticate(),
+                    onOpen = {
+                        graph.guard.passPause(packageToGuard)
+                        advance()
+                    },
                     onUnlock = ::authenticate,
                     onExtend = {
                         lifecycleScope.launch {
@@ -99,7 +111,7 @@ class GuardActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations && !prompting) finishAndRemoveTask()
+        if (!isChangingConfigurations && !prompting && !openingPair) finishAndRemoveTask()
     }
 
     private fun read(intent: Intent) {
@@ -133,14 +145,19 @@ class GuardActivity : FragmentActivity() {
 
     private fun advance() {
         lifecycleScope.launch {
-            val next = graph.guard.check(packageToGuard)
-            if (next == Verdict.Allow) {
-                launchKey?.let(graph.apps::find)?.let { graph.apps.launch(it, null, null) }
-                finishAndRemoveTask()
-            } else {
+            val pair = launchKey?.let { graph.store.current().pairOf(it) }
+            val names = (listOf(packageToGuard) + pair?.members.orEmpty().map(::packageOf)).distinct()
+            for (name in names) {
+                val next = graph.guard.check(name)
+                if (next == Verdict.Allow) continue
+                packageToGuard = name
                 verdict = next
                 if (next == Verdict.NeedsUnlock) authenticate()
+                return@launch
             }
+            openingPair = pair != null
+            if (pair != null) graph.openPair(this@GuardActivity, pair) else launchKey?.let(graph.apps::find)?.let { graph.apps.launch(it, null, null) }
+            finishAndRemoveTask()
         }
     }
 
@@ -171,7 +188,9 @@ private fun GuardScreen(
     entry: AppEntry?,
     verdict: Verdict,
     used: Long,
+    wait: Int,
     secure: Boolean,
+    onOpen: () -> Unit,
     onUnlock: () -> Unit,
     onExtend: () -> Unit,
     onEndFocus: () -> Unit,
@@ -179,6 +198,13 @@ private fun GuardScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val label = entry?.label ?: "This app"
+    var left by remember(entry?.key, verdict) { mutableIntStateOf(wait) }
+    LaunchedEffect(entry?.key, verdict) {
+        while (verdict == Verdict.Pause && left > 0) {
+            delay(1_000)
+            left--
+        }
+    }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(), Alignment.Center) {
         Column(
             Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(24.dp),
@@ -190,13 +216,14 @@ private fun GuardScreen(
                 when (verdict) {
                     Verdict.OutsideFocus -> "$label is paused while you focus"
                     Verdict.LimitReached -> "You've reached today's limit for $label"
+                    Verdict.Pause -> "Do you want to open $label?"
                     else -> "$label is locked"
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
             )
-            if (verdict == Verdict.LimitReached) {
+            if (verdict == Verdict.LimitReached || verdict == Verdict.Pause && used >= 60_000) {
                 Text("${formatDuration(used)} used today", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             when {
@@ -207,6 +234,10 @@ private fun GuardScreen(
                 verdict == Verdict.LimitReached -> {
                     Button(onLeave, Modifier.fillMaxWidth()) { Text("Go home") }
                     TextButton(onExtend) { Text("5 more minutes") }
+                }
+                verdict == Verdict.Pause -> {
+                    Button(onLeave, Modifier.fillMaxWidth()) { Text("Not now") }
+                    TextButton(onOpen, enabled = left <= 0) { Text(if (left > 0) "Open in $left" else "Open $label") }
                 }
                 secure -> {
                     Button(onUnlock, Modifier.fillMaxWidth()) { Text("Unlock") }

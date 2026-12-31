@@ -48,12 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tessera.launcher.apps.IconKind
 import dev.tessera.launcher.data.AppEntry
+import dev.tessera.launcher.data.AppPair
 import dev.tessera.launcher.data.Glyph
 import dev.tessera.launcher.data.IconShape
 import dev.tessera.launcher.data.IconStyle
 import dev.tessera.launcher.data.Mark
 import dev.tessera.launcher.data.MarkStyle
 import dev.tessera.launcher.data.Motion
+import dev.tessera.launcher.data.isPair
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.ui.motion.LocalMotion
@@ -67,6 +69,8 @@ private val Greyscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSatur
 
 val LocalAppGlyphs = compositionLocalOf { emptyMap<String, Glyph>() }
 
+val LocalPairs = compositionLocalOf { emptyList<AppPair>() }
+
 @Composable
 fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
 
@@ -76,6 +80,8 @@ val LocalIconLook = compositionLocalOf { IconLook() }
 
 @Composable
 fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modifier: Modifier = Modifier, tint: Color? = null) {
+    val pair = if (isPair(entry.key)) LocalPairs.current.firstOrNull { it.key == entry.key } else null
+    if (pair != null) return PairIcon(pair, size, iconPack, style, modifier, tint)
     val colors = MaterialTheme.colorScheme
     val look = LocalIconLook.current
     val glyph = LocalAppGlyphs.current[entry.key]
@@ -131,6 +137,16 @@ fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modi
             Modifier.align(Alignment.BottomStart).size(size * 0.32f).background(colors.background, CircleShape).padding(size * 0.05f),
             tint = colors.primary,
         )
+    }
+}
+
+@Composable
+private fun PairIcon(pair: AppPair, size: Dp, iconPack: String?, style: IconStyle, modifier: Modifier, tint: Color?) {
+    val apps = LocalContext.current.graph.apps
+    val installed by apps.installed.collectAsStateWithLifecycle()
+    val members = remember(pair, installed) { pair.members.mapNotNull(apps::find) }
+    Box(modifier.size(size)) {
+        members.forEachIndexed { index, app -> AppIcon(app, size * 0.56f, iconPack, style, Modifier.align(if (index == 0) Alignment.TopStart else Alignment.BottomEnd), tint) }
     }
 }
 

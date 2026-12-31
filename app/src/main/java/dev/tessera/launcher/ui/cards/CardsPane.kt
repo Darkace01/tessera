@@ -6,6 +6,10 @@ import android.graphics.Bitmap
 import android.provider.AlarmClock
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -43,11 +47,11 @@ import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -113,7 +117,7 @@ import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.TaskItem
 import dev.tessera.launcher.data.WeatherDesign
-import dev.tessera.launcher.data.orderCards
+import dev.tessera.launcher.data.orderShownCards
 import dev.tessera.launcher.data.updateCard
 import dev.tessera.launcher.data.weatherGlyph
 import dev.tessera.launcher.graph
@@ -179,7 +183,7 @@ fun rememberMinute(): Long {
 }
 
 @Composable
-fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: String?, onOpen: (Overlay, String?) -> Unit, modifier: Modifier = Modifier) {
+fun CardsPane(state: LauncherState, saved: LauncherState, contentPadding: PaddingValues, openNote: String?, onOpen: (Overlay, String?) -> Unit, modifier: Modifier = Modifier) {
     val actions = LocalActions.current
     val graph = LocalContext.current.graph
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +193,8 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
     var resizing by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(editing) { editing = false }
     BackHandler(resizing != null) { resizing = null }
+    val inFront = LocalPaneActive.current
+    LaunchedEffect(inFront) { if (!inFront) resizing = null }
     val initial = remember { state.cards.mapTo(HashSet()) { it.id } }
 
     var order by remember { mutableStateOf<List<String>?>(null) }
@@ -208,7 +214,7 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
     }
     drag.onSettle = {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        order?.let { ids -> actions.edit { it.orderCards(ids) } }
+        order?.let { ids -> actions.edit { it.orderShownCards(ids) } }
     }
     LaunchedEffect(drag.dragging) {
         val top = with(density) { contentPadding.calculateTopPadding().toPx() }
@@ -241,14 +247,14 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
                             drag.arm(card.id)
                         }) {
                             Box(
-                                Modifier.zIndex(if (held) 1f else 0f).cardSlot(drag, card.id).glide(!active && !held).appear(if (fresh) 0 else index.coerceAtMost(6) * 45)
+                                Modifier.zIndex(if (held || active) 1f else 0f).cardSlot(drag, card.id).glide(!active && !held).appear(if (fresh) 0 else index.coerceAtMost(6) * 45)
                                     .graphicsLayer {
                                         scaleX = lift
                                         scaleY = lift
                                     }.width(cardWidth(total, columns)),
                             ) {
                                 if (card is Card.Widget) {
-                                    WidgetCard(card, active, cardWidth(total, 1) + GAP, columns, { columns = it }) { resizing = card.id }
+                                    WidgetCard(card, active, cardWidth(total, 1) + GAP, columns, { columns = it }, { resizing = null }) { resizing = card.id }
                                 } else {
                                     CardContent(card, state, now, openNote, onOpen)
                                 }
@@ -268,7 +274,7 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
                                     },
                                     onShift = { by ->
                                         val ids = shown.map { it.id }
-                                        actions.edit { it.orderCards(ids.moved(index, index + by)) }
+                                        actions.edit { it.orderShownCards(ids.moved(index, index + by)) }
                                     },
                                     modifier = Modifier.matchParentSize(),
                                 )
@@ -278,7 +284,6 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
                 }
             }
         }
-        if (resizing != null) TextButton({ resizing = null }, Modifier.align(Alignment.CenterHorizontally)) { Text("Finish resizing") }
         Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             TextButton({ adding = true }) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
@@ -290,7 +295,7 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
             }
         }
     }
-    if (adding) AddCardSheet(state, onDismiss = { adding = false })
+    if (adding) AddCardSheet(saved, onDismiss = { adding = false })
 }
 
 @Composable
@@ -312,16 +317,14 @@ private fun CardCover(card: Card, held: Boolean, onHold: () -> Unit, onResize: (
                 }
             },
     ) {
-        Row(Modifier.align(Alignment.TopEnd)) {
-            if (card is Card.Widget) CoverButton(Icons.Rounded.AspectRatio, "Resize ${card.title}", colors.surfaceContainerHighest, colors.onSurface, onResize)
-            CoverButton(Icons.Rounded.Close, "Remove ${card.title}", colors.error, colors.onError, onRemove)
-        }
+        CoverButton(Icons.Rounded.Close, "Remove ${card.title}", colors.error, colors.onError, onRemove, Modifier.align(Alignment.TopEnd))
+        if (card is Card.Widget) CoverButton(Icons.Rounded.OpenInFull, "Resize ${card.title}", colors.primary, colors.onPrimary, onResize, Modifier.align(Alignment.BottomEnd).rotate(90f))
     }
 }
 
 @Composable
-private fun CoverButton(icon: ImageVector, label: String, back: Color, ink: Color, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(40.dp)) { Icon(icon, label, Modifier.size(26.dp).background(back, CircleShape).padding(5.dp), tint = ink) }
+private fun CoverButton(icon: ImageVector, label: String, back: Color, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick, modifier.size(40.dp)) { Icon(icon, label, Modifier.size(26.dp).background(back, CircleShape).padding(5.dp), tint = ink) }
 }
 
 val Card.title: String
@@ -343,11 +346,13 @@ val Card.title: String
         is Card.Arcade -> "Arcade"
         is Card.News -> "News"
         is Card.Year -> "Year in dots"
+        is Card.Review -> "Weekly review"
         is Card.Dice -> "Dice and coin"
         is Card.Widget -> "Widget"
     }
 
 private val GAP = 10.dp
+private val OVERHANG = 20.dp
 
 private fun cardWidth(total: Dp, columns: Int): Dp = if (columns >= CARD_COLUMNS) total else (total - GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS * columns + GAP * (columns - 1) - 0.5.dp
 
@@ -360,7 +365,7 @@ private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: S
         is Card.Media -> MediaCard()
         is Card.ScreenTime -> ScreenTimeCard(state) { onOpen(Overlay.Usage, null) }
         is Card.Note -> NoteCard(card, openNote == card.id) { onOpen(Overlay.Note, card.id) }
-        is Card.Tasks -> TasksCard(card)
+        is Card.Tasks -> TasksCard(card, state.settings)
         is Card.Countdown -> CountdownCard(card)
         is Card.Timer -> TimerCard(state.timer)
         is Card.Toggles -> TogglesCard()
@@ -371,6 +376,7 @@ private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: S
         is Card.News -> FeedCard(state) { onOpen(Overlay.News, null) }
         is Card.Arcade -> ArcadeCard { onOpen(Overlay.Games, it.name) }
         is Card.Year -> YearCard(now)
+        is Card.Review -> ReviewCard(state, now) { onOpen(Overlay.Usage, null) }
         is Card.Dice -> DiceCard()
         is Card.Widget -> Unit
     }
@@ -682,8 +688,9 @@ private fun NoteCard(card: Card.Note, expanded: Boolean, onExpand: () -> Unit) {
 }
 
 @Composable
-private fun TasksCard(card: Card.Tasks) {
+private fun TasksCard(card: Card.Tasks, settings: Settings) {
     val actions = LocalActions.current
+    var timing by remember { mutableStateOf<TaskItem?>(null) }
     fun edit(change: (List<TaskItem>) -> List<TaskItem>) =
         actions.edit { s -> s.updateCard(card.id) { if (it is Card.Tasks) it.copy(items = change(it.items)) else it } }
     CardSurface {
@@ -691,7 +698,12 @@ private fun TasksCard(card: Card.Tasks) {
             Text("Tasks", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (card.items.any { it.done }) TextButton({ edit { items -> items.filterNot { it.done } } }) { Text("Clear done") }
         }
-        Checklist(card.id, card.items, "Add a task", ::edit)
+        Checklist(card.id, card.items, "Add a task", { timing = it }, ::edit)
+    }
+    val inFront = LocalPaneActive.current
+    LaunchedEffect(inFront) { if (!inFront) timing = null }
+    timing?.let { task ->
+        TaskDialog(task, uses24Hours(settings), { timing = null }) { next -> edit { items -> items.mapNotNull { if (it.id == task.id) next else it } } }
     }
 }
 
@@ -740,7 +752,7 @@ private fun Modifier.onHold(action: () -> Unit) = pointerInput(Unit) {
 }
 
 @Composable
-private fun WidgetCard(card: Card.Widget, resizing: Boolean, columnWidth: Dp, columns: Int, onColumns: (Int) -> Unit, onHold: () -> Unit) {
+private fun WidgetCard(card: Card.Widget, resizing: Boolean, columnWidth: Dp, columns: Int, onColumns: (Int) -> Unit, onDone: () -> Unit, onHold: () -> Unit) {
     val graph = LocalContext.current.graph
     val actions = LocalActions.current
     val haptics = LocalHapticFeedback.current
@@ -766,6 +778,8 @@ private fun WidgetCard(card: Card.Widget, resizing: Boolean, columnWidth: Dp, co
     fun save() = actions.edit { s ->
         s.updateCard(card.id) { if (it is Card.Widget) it.copy(heightDp = height.roundToInt(), columns = currentColumns) else it }
     }
+    val keep by rememberUpdatedState(::save)
+    DisposableEffect(resizing) { onDispose { if (resizing) keep() } }
     BoxWithConstraints(Modifier.fillMaxWidth().height(height.dp)) {
         val width = maxWidth.value.toInt()
         AndroidView(
@@ -782,22 +796,24 @@ private fun WidgetCard(card: Card.Widget, resizing: Boolean, columnWidth: Dp, co
             }
         }
         if (resizing) {
-            Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large).pointerInput(Unit) { detectTapGestures {} }) {
-                ResizeHandle("Drag to change width", Modifier.align(Alignment.CenterEnd), currentColumns, { x, _, start -> resize(x, 0f, start) }, ::save)
-                ResizeHandle("Drag to change height", Modifier.align(Alignment.BottomCenter), currentColumns, { _, y, start -> resize(0f, y, start) }, ::save)
-                ResizeHandle("Drag to resize", Modifier.align(Alignment.BottomEnd), currentColumns, { x, y, start -> resize(x, y, start) }, ::save)
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.35f), MaterialTheme.shapes.large)
+                .border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large).pointerInput(Unit) { detectTapGestures {} }) {
+                FilledIconButton(onDone, Modifier.align(Alignment.Center)) { Icon(Icons.Rounded.Check, "Finish resizing") }
+                ResizeHandle("Drag to change width", Icons.Rounded.Height, 90f, DpSize(24.dp, 34.dp), Modifier.align(Alignment.CenterEnd).offset(x = OVERHANG), currentColumns, { x, _, start -> resize(x, 0f, start) }, ::save)
+                ResizeHandle("Drag to change height", Icons.Rounded.Height, 0f, DpSize(34.dp, 24.dp), Modifier.align(Alignment.BottomCenter).offset(y = OVERHANG), currentColumns, { _, y, start -> resize(0f, y, start) }, ::save)
+                ResizeHandle("Drag to change width and height", Icons.Rounded.OpenInFull, 90f, DpSize(26.dp, 26.dp), Modifier.align(Alignment.BottomEnd).offset(OVERHANG, OVERHANG), currentColumns, { x, y, start -> resize(x, y, start) }, ::save)
             }
         }
     }
 }
 
 @Composable
-private fun ResizeHandle(label: String, modifier: Modifier, columns: Int, onDrag: (Float, Float, Int) -> Unit, onEnd: () -> Unit) {
+private fun ResizeHandle(label: String, icon: ImageVector, turn: Float, shape: DpSize, modifier: Modifier, columns: Int, onDrag: (Float, Float, Int) -> Unit, onEnd: () -> Unit) {
     val drag by rememberUpdatedState(onDrag)
     val end by rememberUpdatedState(onEnd)
     val current by rememberUpdatedState(columns)
     Box(
-        modifier.size(44.dp).semantics { contentDescription = label }.pointerInput(Unit) {
+        modifier.size(48.dp).systemGestureExclusion().semantics { contentDescription = label }.pointerInput(Unit) {
             var across = 0f
             var start = 0
             detectDragGestures(
@@ -814,5 +830,9 @@ private fun ResizeHandle(label: String, modifier: Modifier, columns: Int, onDrag
             }
         },
         Alignment.Center,
-    ) { Box(Modifier.size(18.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) }
+    ) {
+        Box(Modifier.size(shape).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) {
+            Icon(icon, null, Modifier.size(18.dp).rotate(turn), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
 }

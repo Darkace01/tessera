@@ -102,6 +102,7 @@ import dev.tessera.launcher.ui.motion.lively
 import dev.tessera.launcher.ui.motion.popIn
 import dev.tessera.launcher.ui.motion.popOut
 import dev.tessera.launcher.ui.search.SearchOverlay
+import dev.tessera.launcher.ui.settings.DigestScreen
 import dev.tessera.launcher.ui.settings.FocusScreen
 import dev.tessera.launcher.ui.settings.HiddenAppsScreen
 import dev.tessera.launcher.ui.settings.SettingsScreen
@@ -128,7 +129,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @Composable
-fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar: SnackbarHostState) {
+fun Home(state: LauncherState, saved: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar: SnackbarHostState) {
     val context = LocalContext.current
     val graph = context.graph
     val actions = LocalActions.current
@@ -138,7 +139,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
     val usage by graph.usage.today.collectAsStateWithLifecycle()
     val now = rememberMinute()
     val focused = state.focus.isActive(now)
-    val model = remember(state.homeDrawers, state.favourites, state.appPrefs, state.focus, installed, focused) { tilesModel(state, installed, focused) }
+    val model = remember(state.homeDrawers, state.favourites, state.appPrefs, state.focus, state.pairs, installed, focused) { tilesModel(state, installed, focused) }
 
     var overlay by rememberSaveable { mutableStateOf(Overlay.None) }
     var menuFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -212,7 +213,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
         }
         if (overlay != Overlay.None) {
             if (overlay == Overlay.Setup) actions.edit { it.copy(setupSeen = true) }
-            overlay = if (overlay == Overlay.Hidden) Overlay.Settings else Overlay.None
+            overlay = if (overlay == Overlay.Hidden || overlay == Overlay.Digest) Overlay.Settings else Overlay.None
             return@BackHandler
         }
         if (pager.currentPage != Space.Tiles.ordinal) scope.launch { pager.animateScrollToPage(Space.Tiles.ordinal) }
@@ -323,7 +324,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
         }
         val sidePane: @Composable (Space, PaddingValues) -> Unit = { space, padding ->
             val clear = if (typing) PaddingValues(top = padding.calculateTopPadding()) else padding
-            if (space == Space.Cards) CardsPane(state, clear, openNote, open) else ConversationsPane(state, focused, clear)
+            if (space == Space.Cards) CardsPane(state, saved, clear, openNote, open) else ConversationsPane(state, focused, clear)
         }
 
         CompositionLocalProvider(LocalPaneActive provides (resumed && overlay == Overlay.None)) { Box(Modifier.fillMaxSize().graphicsLayer {
@@ -382,14 +383,14 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
             AnimatedContent(
                 shown.value,
                 transitionSpec = {
-                    val way = if (targetState == Overlay.Hidden) 1 else -1
+                    val way = if (targetState == Overlay.Hidden || targetState == Overlay.Digest) 1 else -1
                     if (still) EnterTransition.None togetherWith ExitTransition.None
                     else (slideInHorizontally(slide) { way * it / 3 } + fadeIn()) togetherWith (slideOutHorizontally(slide) { -way * it / 3 } + fadeOut())
                 },
                 label = "screens",
             ) { screen -> when (screen) {
-                Overlay.Settings -> SettingsScreen(state, { overlay = Overlay.Hidden }, { overlay = Overlay.Setup }) { overlay = Overlay.None }
-                Overlay.Focus -> FocusScreen(state, installed) { overlay = Overlay.None }
+                Overlay.Settings -> SettingsScreen(saved, state.settings != saved.settings, { overlay = Overlay.Hidden }, { overlay = Overlay.Digest }, { overlay = Overlay.Setup }) { overlay = Overlay.None }
+                Overlay.Focus -> FocusScreen(saved, installed) { overlay = Overlay.None }
                 Overlay.Dock -> DockEditor(state, model) { overlay = Overlay.None }
                 Overlay.Drawer -> {
                     val target = remember { filling }
@@ -409,6 +410,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                     GamesScreen(state, chosen) { overlay = Overlay.None }
                 }
                 Overlay.News -> FeedScreen(state) { overlay = Overlay.None }
+                Overlay.Digest -> DigestScreen(state, installed) { overlay = Overlay.Settings }
                 Overlay.Hidden -> HiddenAppsScreen(state, installed) { overlay = Overlay.Settings }
                 else -> Unit
             } }
@@ -448,7 +450,9 @@ private fun SidePager(modifier: Modifier, padding: PaddingValues, pane: @Composa
     val pager = rememberPagerState { spaces.size }
     val focus = LocalFocusManager.current
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { focus.clearFocus(true) } }
-    HorizontalPager(pager, modifier.fillMaxSize(), pageSpacing = 14.dp, key = { it }) { page -> pane(spaces[page], padding) }
+    HorizontalPager(pager, modifier.fillMaxSize(), pageSpacing = 14.dp, key = { it }) { page ->
+        CompositionLocalProvider(LocalPaneActive provides (LocalPaneActive.current && pager.currentPage == page)) { pane(spaces[page], padding) }
+    }
 }
 
 @Composable

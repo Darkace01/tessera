@@ -10,13 +10,13 @@ Each of these is optional and used only if you allow it.
 
 | What | Why |
 | --- | --- |
-| Notifications and messages | Shows conversations, counts and media controls. Kept in memory only |
-| App usage | Screen time, daily limits and your goal |
+| Notifications and messages | Shows conversations, counts and media controls. Kept in memory only. If you turn on the digest, Tessera asks Android to hold back notifications from the apps you pick until the times you set |
+| App usage | Screen time, daily limits, your goal and the weekly review |
 | Calendar | Your next events |
 | Contacts | Results when you search |
-| Accessibility service | Notices which app comes to the front to apply locks, limits and focus. Turns off the screen or opens the notification shade when you use those gestures. It can't read your screen |
+| Accessibility service | Notices which app comes to the front to apply locks, limits, pauses and focus. Turns off the screen or opens the notification shade when you use those gestures. It can't read your screen |
 
-Your drawers, cards, notes, tasks, feeds, saved articles, background photos, game scores and settings are saved in the app. If Android backup is on, they may be included in your encrypted device backup. A backup file you save yourself is plain text.
+Your drawers, cards, notes, tasks, feeds, saved articles, background photos, game scores, time spent in focus over the last 30 days and settings are saved in the app. If Android backup is on, they may be included in your encrypted device backup. Backup files, whether you save them yourself or turn on automatic backups, are plain text in the place you choose. If that folder belongs to a cloud storage app, that app may upload them.
 
 ## What leaves your device
 

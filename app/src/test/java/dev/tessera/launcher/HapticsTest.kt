@@ -23,6 +23,12 @@ class HapticsTest {
     }
 
     @Test
+    fun ordinaryTapsAreEasyToFeelAtTheUsualStrength() {
+        assertTrue(touchScale(Touch.Tap, Settings().touchStrength) >= 0.6f)
+        assertTrue(touchScale(Touch.Step, Settings().touchStrength) >= 0.45f)
+    }
+
+    @Test
     fun turningItOffSilencesEveryTouch() {
         val off = Settings(haptics = false, hapticStrength = 1f)
         assertEquals(0f, off.touchStrength)

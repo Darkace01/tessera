@@ -26,6 +26,8 @@ data class LauncherState(
     val feeds: List<FeedSource> = emptyList(),
     val readArticles: List<String> = emptyList(),
     val savedArticles: List<Article> = emptyList(),
+    val pairs: List<AppPair> = emptyList(),
+    val digest: Digest = Digest(),
 ) {
     val hiddenKeys: Set<String> by lazy { appPrefs.filterValues { it.hidden }.keys }
     val homeDrawers: List<Drawer> by lazy { drawers.filter { it.id != APP_BOX_ID || settings.showAppBox || it.locked } }
@@ -35,10 +37,13 @@ data class LauncherState(
     val lockedPackages: Set<String> by lazy {
         val direct = appPrefs.filterValues { it.locked }.keys
         val viaDrawer = drawers.filter { it.locked }.flatMap { it.apps }
-        (direct + viaDrawer).mapTo(HashSet(), ::packageOf)
+        (direct + viaDrawer).flatMapTo(HashSet(), ::packagesOf)
     }
     val limits: Map<String, Int> by lazy {
         appPrefs.entries.filter { it.value.limitMinutes > 0 }.associate { packageOf(it.key) to it.value.limitMinutes }
+    }
+    val pauses: Map<String, Int> by lazy {
+        appPrefs.entries.filter { it.value.pauseSeconds > 0 }.associate { packageOf(it.key) to it.value.pauseSeconds }
     }
 }
 
@@ -62,6 +67,7 @@ data class AppPrefs(
     val glyph: Glyph? = null,
     val mark: Mark? = null,
     val size: TileSize = TileSize.Normal,
+    val pauseSeconds: Int = 0,
 )
 
 @Serializable
@@ -168,7 +174,14 @@ data class Settings(
 }
 
 @Serializable
-data class TaskItem(val id: String, val text: String, val done: Boolean = false)
+data class TaskItem(
+    val id: String,
+    val text: String,
+    val done: Boolean = false,
+    val due: Long = 0,
+    val repeat: Repeat = Repeat.Never,
+    val reminded: Long = 0,
+)
 
 const val CARD_COLUMNS = 4
 
@@ -236,6 +249,10 @@ sealed interface Card {
     @Serializable
     @SerialName("year")
     data class Year(override val id: String) : Card
+
+    @Serializable
+    @SerialName("review")
+    data class Review(override val id: String) : Card
 
     @Serializable
     @SerialName("dice")

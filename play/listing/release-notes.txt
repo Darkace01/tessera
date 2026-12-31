@@ -1,10 +1,9 @@
-• A hands-on tour, also in Settings
-• Swipe down on the left for notifications, on the right for search
-• Search is on the right of the dock. Hold it for the menu
-• Add apps to a drawer with its plus button
-• Drag the cards themselves to reorder them
-• Apps open from their icon
-• Drawers start at the bottom, and suggestions leave out dock apps. Change both in Settings
-• Changing the look keeps your icon size
-• The keyboard no longer pops up when you come home
-• The Assistant tab is gone
+• Focus modes with their own apps, cards and look
+• Pause before opening an app
+• Pair two apps to open side by side
+• Task reminders and repeats, and quick add from search
+• Notification digest, weekly review and automatic backups
+• A focus tile for Quick Settings
+• Widget previews, clearer resize handles, and sizes that save when you leave
+• Stronger haptics
+• Icons for text-style drawers

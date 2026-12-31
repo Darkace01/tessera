@@ -30,7 +30,9 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -56,14 +58,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tessera.launcher.apps.render
 import dev.tessera.launcher.data.APP_BOX_ID
 import dev.tessera.launcher.data.AppEntry
+import dev.tessera.launcher.data.AppPair
+import dev.tessera.launcher.data.DrawerStyle
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Mark
 import dev.tessera.launcher.data.MarkStyle
 import dev.tessera.launcher.data.PinnedShortcut
 import dev.tessera.launcher.data.TileSize
 import dev.tessera.launcher.data.addFavourite
+import dev.tessera.launcher.data.addPair
 import dev.tessera.launcher.data.deleteDrawer
 import dev.tessera.launcher.data.moveApp
+import dev.tessera.launcher.data.pairOf
 import dev.tessera.launcher.data.removeFavourite
 import dev.tessera.launcher.data.shownGlyph
 import dev.tessera.launcher.data.sortDrawerByName
@@ -87,6 +93,7 @@ import dev.tessera.launcher.usage.AppStats
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
 import java.time.format.TextStyle
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,6 +102,8 @@ private class ShortcutRow(val info: ShortcutInfo, val icon: ImageBitmap?)
 
 @Composable
 fun AppSheet(app: AppEntry, state: LauncherState, suggested: Boolean, onEditDock: () -> Unit, onDismiss: () -> Unit) {
+    val pair = state.pairOf(app.key)
+    if (pair != null) return PairSheet(app, pair, state, onEditDock, onDismiss)
     val context = LocalContext.current
     val actions = LocalActions.current
     val graph = context.graph
@@ -108,6 +117,8 @@ fun AppSheet(app: AppEntry, state: LauncherState, suggested: Boolean, onEditDock
     var drawing by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
     var sizing by remember { mutableStateOf(false) }
+    var pausing by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf(false) }
     val stats by produceState<AppStats?>(null, app.packageName) { value = graph.usage.stats(app.packageName) }
 
     val shortcuts by produceState(emptyList<ShortcutRow>(), app.key) {
@@ -237,6 +248,23 @@ fun AppSheet(app: AppEntry, state: LauncherState, suggested: Boolean, onEditDock
                     }
                 }
             } }
+            val pause = prefs?.pauseSeconds ?: 0
+            ActionRow("Pause before opening", Icons.Rounded.SelfImprovement, if (pause > 0) "$pause seconds" else "Off", onClick = { pausing = !pausing })
+            Unfold(pausing) {
+                Column {
+                    Text(
+                        "Wait a moment and decide if you still want to open it." + if (graph.guard.serviceEnabled()) "" else " Turn on the guard service in Settings to pause it outside Tessera too.",
+                        Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
+                        listOf(0, 3, 5, 10, 20, 30).forEach { seconds ->
+                            FilterChip(pause == seconds, { actions.edit { s -> s.updateApp(app.key) { it.copy(pauseSeconds = seconds) } } }, { Text(if (seconds == 0) "Off" else "$seconds s") })
+                        }
+                    }
+                }
+            }
+            if (!app.isWork) ActionRow("Pair with another app", Icons.Rounded.Splitscreen, "One tile that opens both side by side", onClick = { pairing = true })
             val viaDrawer = drawer?.locked == true
             LockRow("Lock app", prefs?.locked == true || viaDrawer, if (viaDrawer) "Locked with ${drawer.name}" else null, !viaDrawer) { locked ->
                 actions.edit { s -> s.updateApp(app.key) { it.copy(locked = locked) } }
@@ -261,6 +289,13 @@ fun AppSheet(app: AppEntry, state: LauncherState, suggested: Boolean, onEditDock
                 tint = MaterialTheme.colorScheme.error,
                 onClick = closing { actions.open(graph.apps.uninstallIntent(app)) },
             )
+        }
+    }
+    if (pairing) {
+        PairPicker(app, state, { pairing = false }) { other ->
+            actions.edit { it.addPair(AppPair(UUID.randomUUID().toString(), app.key, other.key)) }
+            actions.message("Pair added next to ${app.label}")
+            onDismiss()
         }
     }
     if (renaming) {
@@ -342,7 +377,7 @@ fun DrawerSheet(id: String, state: LauncherState, onDismiss: () -> Unit) {
             Unfold(drawing) {
                 Column {
                     ColourPicker(drawer.accent) { accent -> actions.edit { s -> s.updateDrawer(id) { it.copy(accent = accent) } } }
-                    GlyphPicker(drawer.glyph, "Choose from the name", drawer.tint(), { glyph -> actions.edit { s -> s.updateDrawer(id) { it.copy(glyph = glyph) } } })
+                    GlyphPicker(drawer.glyph, if (state.settings.drawerStyle == DrawerStyle.Plain) "No icon" else "Choose from the name", drawer.tint(), { glyph -> actions.edit { s -> s.updateDrawer(id) { it.copy(glyph = glyph) } } })
                 }
             }
             ActionRow("Rename", Icons.Rounded.Edit, onClick = { renaming = true })

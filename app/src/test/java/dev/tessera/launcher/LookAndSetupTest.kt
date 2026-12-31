@@ -97,6 +97,8 @@ class LookAndSetupTest {
         assertEquals(Access.Listener, nextScreen(all, null))
         assertEquals(Access.Usage, nextScreen(all - Access.Listener, Access.Listener))
         assertEquals(Access.Guard, nextScreen(listOf(Access.Calendar, Access.Guard), Access.Listener))
+        assertEquals(Access.Widgets, nextScreen(listOf(Access.Widgets, Access.Guard), Access.Usage))
+        assertEquals(Access.Guard, nextScreen(listOf(Access.Guard), Access.Widgets))
         assertNull(nextScreen(listOf(Access.Calendar, Access.Listener), Access.Guard))
     }
 

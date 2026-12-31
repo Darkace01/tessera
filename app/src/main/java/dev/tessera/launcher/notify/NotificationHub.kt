@@ -13,6 +13,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.edit
 import dev.tessera.launcher.graph
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.update
 class NotificationHub(private val context: Context) {
     val component = ComponentName(context, TesseraNotificationListener::class.java)
 
+    private val promises = context.getSharedPreferences("digest", Context.MODE_PRIVATE)
     private val connectedFlow = MutableStateFlow(false)
     private val badgeFlow = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val conversationFlow = MutableStateFlow<Map<String, Conversation>>(emptyMap())
@@ -67,6 +69,12 @@ class NotificationHub(private val context: Context) {
         if (title.isEmpty() && text.isEmpty()) return null
         return Notice(sbn.key, sbn.packageName, title.ifEmpty { text }, if (title.isEmpty()) "" else text, sbn.postTime, sbn.notification.contentIntent)
     }
+
+    fun promised(packageName: String): Long? = promises.getLong(packageName, 0).takeIf { it > 0 }
+
+    fun promise(packageName: String, until: Long) = promises.edit { putLong(packageName, until) }
+
+    fun waiting(): Int = runCatching { service?.snoozedNotifications?.count { it.packageName != context.packageName } }.getOrNull() ?: 0
 
     fun clear(keys: List<String>) {
         runCatching { service?.cancelNotifications(keys.toTypedArray()) }
@@ -196,10 +204,27 @@ class TesseraNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         hub.capture(sbn)?.let(applicationContext.graph.autoReply::consider)
+        hold(sbn)
         hub.updateActive(active())
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) = hub.updateActive(active())
 
+    private fun hold(sbn: StatusBarNotification) {
+        val digest = applicationContext.graph.store.state.value?.digest ?: return
+        if (!digest.on || !canWait(sbn)) return
+        val now = System.currentTimeMillis()
+        val until = digest.holdUntil(sbn.packageName, now, hub.promised(sbn.packageName)) ?: return
+        if (runCatching { snoozeNotification(sbn.key, until - now) }.isSuccess) hub.promise(sbn.packageName, until)
+    }
+
+    private fun canWait(sbn: StatusBarNotification): Boolean {
+        val notification = sbn.notification
+        return sbn.isClearable && sbn.packageName != packageName && notification.fullScreenIntent == null &&
+            notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 && notification.category !in URGENT
+    }
+
     private fun active(): List<StatusBarNotification> = runCatching { activeNotifications?.toList() }.getOrNull().orEmpty()
 }
+
+private val URGENT = setOf(Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM, Notification.CATEGORY_TRANSPORT)

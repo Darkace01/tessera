@@ -28,6 +28,7 @@ class GuardService : AccessibilityService() {
         val packageName = event.packageName?.toString() ?: return
         if (packageName == "com.android.systemui" || packageName == "android") return
         if (event.className?.startsWith("android.inputmethodservice") == true) return
+        current?.let(graph.guard::stillOpen)
         if (packageName == current && watch?.isActive == true) return
         current = packageName
         watch?.cancel()

@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 class Guard(private val context: Context, private val store: StateStore, private val usage: UsageRepository) {
     private val unlocked: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val extras = ConcurrentHashMap<String, Int>()
+    private val pauses = PauseLog()
 
     @Volatile
     private var extrasDay = LocalDate.now()
@@ -38,10 +39,14 @@ class Guard(private val context: Context, private val store: StateStore, private
         unlocked += packageName
     }
 
+    fun passPause(packageName: String) = pauses.pass(packageName, System.currentTimeMillis())
+
+    fun stillOpen(packageName: String) = pauses.stay(packageName, System.currentTimeMillis())
+
     fun lockAll() = unlocked.clear()
 
     fun interesting(packageName: String, state: LauncherState): Boolean =
-        packageName in state.lockedPackages || packageName in state.limits || state.focus.isActive(System.currentTimeMillis())
+        packageName in state.lockedPackages || packageName in state.limits || packageName in state.pauses || state.focus.isActive(System.currentTimeMillis())
 
     suspend fun check(packageName: String): Verdict {
         val state = store.current()
@@ -49,15 +54,19 @@ class Guard(private val context: Context, private val store: StateStore, private
         rollOver()
         val limit = state.limits[packageName]
         val used = if (limit != null) usage.usedToday(packageName) else 0
-        return GuardPolicy.decide(
+        val now = System.currentTimeMillis()
+        val verdict = GuardPolicy.decide(
             packageName = packageName,
             state = state,
             usedMillis = used,
             extraMinutes = extras[packageName] ?: 0,
             unlocked = isUnlocked(packageName),
             exempt = exempt,
-            now = System.currentTimeMillis(),
+            now = now,
+            waited = pauses.holds(packageName, now),
         )
+        if (verdict == Verdict.Pause) pauses.forget(packageName)
+        return verdict
     }
 
     suspend fun remaining(packageName: String): Long? {

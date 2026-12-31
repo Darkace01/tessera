@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,6 +18,10 @@ import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.NotificationAdd
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,14 +45,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.Repeat
 import dev.tessera.launcher.data.TaskItem
+import dev.tessera.launcher.data.finish
 import dev.tessera.launcher.data.updateCard
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.Actions
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.currentLocale
 import dev.tessera.launcher.ui.motion.glide
 import dev.tessera.launcher.ui.settings.FullPane
 import dev.tessera.launcher.ui.touch.Checkbox
+import dev.tessera.launcher.ui.touch.IconButton
 import dev.tessera.launcher.ui.touch.TextButton
 import dev.tessera.launcher.ui.touch.toggleable
 import java.util.UUID
@@ -84,21 +93,33 @@ fun Actions.editNote(id: String, change: (List<TaskItem>) -> List<TaskItem>) =
     edit { s -> s.updateCard(id) { if (it is Card.Note) it.copy(items = change(it.items)) else it } }
 
 @Composable
-fun Checklist(id: String, items: List<TaskItem>, placeholder: String, onChange: ((List<TaskItem>) -> List<TaskItem>) -> Unit) {
+fun Checklist(id: String, items: List<TaskItem>, placeholder: String, onTime: ((TaskItem) -> Unit)? = null, onChange: ((List<TaskItem>) -> List<TaskItem>) -> Unit) {
+    val alerts = LocalContext.current.graph.alerts
     val draft = key(id) { rememberTextFieldState() }
     Column {
         items.forEach { item ->
             key(item.id) {
                 Row(
-                    Modifier.fillMaxWidth().glide().clip(MaterialTheme.shapes.small).toggleable(item.done, role = Role.Checkbox) { done ->
-                        onChange { rows -> rows.map { if (it.id == item.id) it.copy(done = done) else it } }
+                    Modifier.fillMaxWidth().glide().clip(MaterialTheme.shapes.small).toggleable(item.done, role = Role.Checkbox) {
+                        alerts.dropTask(item.id)
+                        onChange { rows -> rows.map { if (it.id == item.id) it.finish(System.currentTimeMillis()) else it } }
                     }.heightIn(min = 48.dp),
                     Arrangement.spacedBy(12.dp),
                     Alignment.CenterVertically,
                 ) {
                     val ink by animateColorAsState(if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, label = "task")
                     Checkbox(item.done, null)
-                    Text(item.text, Modifier.weight(1f), color = ink, textDecoration = if (item.done) TextDecoration.LineThrough else null)
+                    Column(Modifier.weight(1f)) {
+                        Text(item.text, color = ink, textDecoration = if (item.done) TextDecoration.LineThrough else null)
+                        if (item.due > 0 && !item.done) Text(
+                            dueLabel(item.due, currentLocale()) + if (item.repeat == Repeat.Never) "" else ", ${item.repeat.title.lowercase()}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (item.due <= rememberMinute()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (onTime != null && !item.done) IconButton({ onTime(item) }) {
+                        Icon(if (item.due > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationAdd, "Reminder for ${item.text}", Modifier.size(20.dp), tint = if (item.due > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

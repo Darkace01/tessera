@@ -2,7 +2,9 @@ package dev.tessera.launcher.ui.cards
 
 import android.Manifest
 import android.appwidget.AppWidgetProviderInfo
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
@@ -43,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -52,8 +56,10 @@ import dev.tessera.launcher.data.Place
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.ActionRow
+import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.touch.TextButton
+import dev.tessera.launcher.widgets.widgetName
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -63,7 +69,7 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.RssFeed
 
-private class ProviderRow(val info: AppWidgetProviderInfo, val app: String, val label: String)
+private class ProviderRow(val info: AppWidgetProviderInfo, val app: String, val label: String?)
 
 @Composable
 fun AddCardSheet(state: LauncherState, onDismiss: () -> Unit) {
@@ -73,7 +79,10 @@ fun AddCardSheet(state: LauncherState, onDismiss: () -> Unit) {
     var countdown by remember { mutableStateOf(false) }
     val providers by produceState(emptyList<ProviderRow>()) {
         value = withContext(Dispatchers.IO) {
-            graph.widgets.providers().map { ProviderRow(it, graph.widgets.appLabel(it), it.loadLabel(context.packageManager)) }
+            graph.widgets.providers().map { info ->
+                val app = graph.widgets.appLabel(info)
+                ProviderRow(info, app, widgetName(app, info.loadLabel(context.packageManager).orEmpty()))
+            }
         }
     }
     fun add(make: (String) -> Card) {
@@ -86,13 +95,14 @@ fun AddCardSheet(state: LauncherState, onDismiss: () -> Unit) {
         LazyColumn(Modifier.padding(horizontal = 12.dp)) {
             item { Text("Add card", Modifier.padding(horizontal = 14.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge) }
             item { ActionRow("Note", Icons.AutoMirrored.Rounded.StickyNote2, "Text and to-dos", onClick = { add { Card.Note(it) } }) }
-            item { ActionRow("Tasks", Icons.Rounded.CheckBox, onClick = { add { Card.Tasks(it) } }) }
+            item { ActionRow("Tasks", Icons.Rounded.CheckBox, "With reminders and repeats", onClick = { add { Card.Tasks(it) } }) }
             item { ActionRow("Habits", Icons.Rounded.EventRepeat, "Tick off days and keep a streak", onClick = { add { Card.Habits(it) } }) }
             if (state.cards.none { it is Card.Breathe }) item { ActionRow("Breathe", Icons.Rounded.SelfImprovement, "A short breathing exercise", onClick = { add { Card.Breathe(it) } }) }
             if (state.cards.none { it is Card.Battery }) item { ActionRow("Battery", Icons.Rounded.BatteryChargingFull, onClick = { add { Card.Battery(it) } }) }
             if (state.cards.none { it is Card.Arcade }) item { ActionRow("Arcade", Icons.Rounded.SportsEsports, "Ping pong and retro games in dots", onClick = { add { Card.Arcade(it) } }) }
             if (state.cards.none { it is Card.Year }) item { ActionRow("Year in dots", Icons.Rounded.Grain, "One dot for every day", onClick = { add { Card.Year(it) } }) }
             if (state.cards.none { it is Card.Dice }) item { ActionRow("Dice and coin", Icons.Rounded.Casino, onClick = { add { Card.Dice(it) } }) }
+            if (state.cards.none { it is Card.Review }) item { ActionRow("Weekly review", Icons.Rounded.Insights, "Screen time, focus and habits over 7 days", onClick = { add { Card.Review(it) } }) }
             item { ActionRow("Countdown", Icons.Rounded.Event, onClick = { countdown = true }) }
             if (state.cards.none { it is Card.Clock }) item { ActionRow("Clock", Icons.Rounded.Schedule, onClick = { add { Card.Clock(it) } }) }
             if (state.cards.none { it is Card.News }) item { ActionRow("News", Icons.Rounded.RssFeed, "Follow websites with RSS", onClick = { add { Card.News(it) } }) }
@@ -103,20 +113,18 @@ fun AddCardSheet(state: LauncherState, onDismiss: () -> Unit) {
             if (state.cards.none { it is Card.Timer }) item { ActionRow("Work timer", Icons.Rounded.Timer, "25 minutes of work, 5 minutes of rest", onClick = { add { Card.Timer(it) } }) }
             if (state.cards.none { it is Card.Toggles }) item { ActionRow("Quick controls", Icons.Rounded.ToggleOn, "Torch, Wi-Fi, Bluetooth, Do not disturb", onClick = { add { Card.Toggles(it) } }) }
             if (state.cards.none { it is Card.Shortcuts }) item { ActionRow("Shortcuts", Icons.Rounded.PushPin, "Actions pinned from your apps", onClick = { add { Card.Shortcuts(it) } }) }
-            providers.groupBy { it.app }.forEach { (app, rows) ->
+            providers.groupBy { it.info.provider.packageName to it.info.profile }.forEach { (source, rows) ->
                 item {
-                    Text(
-                        app,
-                        Modifier.padding(start = 14.dp, top = 18.dp, bottom = 2.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(Modifier.padding(start = 14.dp, top = 22.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        graph.apps.findByPackage(source.first)?.let { AppIcon(it, 28.dp, state.settings.iconPack, state.settings.iconStyle) }
+                        Text(rows.first().app, style = MaterialTheme.typography.titleMedium)
+                    }
                 }
                 items(rows) { row ->
-                    ActionRow(row.label, onClick = {
+                    WidgetPreview(row.info, row.label, row.app) {
                         actions.addWidget(row.info)
                         onDismiss()
-                    })
+                    }
                 }
             }
         }

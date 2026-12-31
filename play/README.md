@@ -20,7 +20,7 @@ Upload the bundle from `./gradlew :app:bundleRelease`. GitHub releases after 0.1
 
 ## Accessibility declaration
 
-> Tessera is not an accessibility tool. It uses AccessibilityService, only if the user turns it on, to (1) detect which app comes to the foreground so that app locks, daily limits and focus set by the user also apply to apps opened outside the launcher, (2) lock the screen on a double tap and (3) open the notification shade on a swipe. It handles window change events only, has `canRetrieveWindowContent` set to false, and stores and sends nothing from the service.
+> Tessera is not an accessibility tool. It uses AccessibilityService, only if the user turns it on, to (1) detect which app comes to the foreground so that app locks, daily limits, pauses before opening and focus set by the user also apply to apps opened outside the launcher, (2) lock the screen on a double tap and (3) open the notification shade on a swipe. It handles window change events only, has `canRetrieveWindowContent` set to false, and stores and sends nothing from the service.
 
 ## Data safety draft
 

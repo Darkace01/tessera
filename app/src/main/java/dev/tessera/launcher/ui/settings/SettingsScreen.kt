@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
@@ -90,10 +91,10 @@ import dev.tessera.launcher.data.SwipeDownAction
 import dev.tessera.launcher.data.SwipeUpAction
 import dev.tessera.launcher.data.ThemeMode
 import dev.tessera.launcher.data.autoSortAll
+import dev.tessera.launcher.data.backupText
 import dev.tessera.launcher.data.reconcile
 import dev.tessera.launcher.data.restore
 import dev.tessera.launcher.data.updateApp
-import dev.tessera.launcher.data.withoutDeviceBindings
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.AppIcon
@@ -150,7 +151,7 @@ internal fun Toggle(title: String, checked: Boolean, detail: String? = null, onC
     ActionRow(title, detail = detail, onClick = { onChange(!checked) }) { Switch(checked, onChange) }
 
 @Composable
-fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(state: LauncherState, dressed: Boolean, onHidden: () -> Unit, onDigest: () -> Unit, onSetup: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val actions = LocalActions.current
     val graph = context.graph
@@ -187,6 +188,7 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
     val accordion = rememberAccordion(scroll)
     val default = remember(refresh) { actions.isDefault() }
     val granted = remember(refresh) { Access.entries.filter { it.granted(graph) } }
+    val askWidgets = rememberWidgetAccess { refresh++ }
     val sample = remember(installed, state.favourites, state.hiddenKeys) {
         (state.favourites.mapNotNull { key -> installed.firstOrNull { it.key == key } } + installed).distinct().filter { it.key !in state.hiddenKeys }.take(4)
     }
@@ -197,6 +199,7 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
             if (!default) Banner("Make Tessera your home app", "Pressing home will open it", Icons.Rounded.Home, actions::becomeDefault)
             else if (granted.size < Access.entries.size) Banner("Finish setting up", (Access.entries.size - granted.size).let { if (it == 1) "1 permission is off" else "$it permissions are off" }, Icons.Rounded.CheckCircle, onSetup)
 
+            if (dressed) Hint("Focus is using its own look right now. Changes to colours, icons and layout show when it ends.")
             AccordionSection(accordion, "Looks", if (state.looks.isEmpty()) "Ready-made styles, or save and share yours" else "${state.looks.size} saved", Icons.Rounded.Style) { LooksRow(state) }
 
             AccordionSection(accordion, "Colours", "${settings.theme.name} theme, ${accentName(settings)}", Icons.Rounded.Palette) {
@@ -312,6 +315,8 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
 
             AccordionSection(accordion, "Screen time", "Daily goal", Icons.Rounded.HourglassBottom) { GoalChips(state) }
 
+            ActionRow("Notification digest", Icons.Rounded.Notifications, if (state.digest.on) "On for ${state.digest.apps.size} apps" else "Get less important notifications together, at set times", onClick = onDigest)
+
             AccordionSection(accordion, "Permissions", "${granted.size} of ${Access.entries.size} on", Icons.Rounded.Shield) {
                 Hint("Everything here is optional. What Tessera reads stays on this device, except a rough position used to get your weather.")
                 if (granted.size < Access.entries.size) ActionRow("Set up permissions", detail = "Go through everything that's off in one go", tint = MaterialTheme.colorScheme.primary, onClick = onSetup)
@@ -319,6 +324,8 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
                     PermissionRow(access.title, access.why, access in granted) {
                         if (access == Access.Guard && access !in granted) {
                             guardConsent = true
+                        } else if (access == Access.Widgets) {
+                            if (access !in granted) askWidgets()
                         } else {
                             val opened = access.screens(context, graph).any { runCatching { context.startActivity(it) }.isSuccess }
                             if (!opened) access.permission?.let(actions::requestPermission)
@@ -334,6 +341,7 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
                     val open = { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
                     if (state.lockedPackages.isNotEmpty() || state.hiddenKeys.isNotEmpty()) actions.authenticate("Restore a backup", open) else open()
                 })
+                AutoBackup()
             }
             ActionRow("Take the tour", detail = "A short walkthrough of the home screen", onClick = {
                 actions.edit { it.copy(touring = true) }
@@ -422,8 +430,7 @@ private fun ClockStyles(settings: Settings, onPick: (ClockStyle) -> Unit) {
 
 private suspend fun writeBackup(context: android.content.Context, uri: Uri, state: LauncherState) = withContext(Dispatchers.IO) {
     runCatching {
-        val text = LauncherJson.encodeToString(LauncherState.serializer(), state.withoutDeviceBindings().copy(onboarded = true))
-        checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(text.encodeToByteArray()) }
+        checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(state.backupText().encodeToByteArray()) }
     }.isSuccess
 }
 

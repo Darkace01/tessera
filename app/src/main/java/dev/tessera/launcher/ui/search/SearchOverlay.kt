@@ -28,10 +28,12 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
@@ -62,8 +64,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.tessera.launcher.assist.preferred
 import dev.tessera.launcher.data.AppEntry
+import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.TaskItem
+import dev.tessera.launcher.data.addTask
 import dev.tessera.launcher.data.launchScore
+import dev.tessera.launcher.data.parseNote
+import dev.tessera.launcher.data.parseTask
 import dev.tessera.launcher.data.suggestions
 import dev.tessera.launcher.games.GameKind
 import dev.tessera.launcher.graph
@@ -75,11 +82,15 @@ import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
 import dev.tessera.launcher.ui.SearchGlyph
+import dev.tessera.launcher.ui.cards.allowReminders
+import dev.tessera.launcher.ui.cards.dueLabel
+import dev.tessera.launcher.ui.currentLocale
 import dev.tessera.launcher.ui.motion.appear
 import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.tiles.Tile
 import dev.tessera.launcher.ui.touch.IconButton
 import java.time.LocalTime
+import java.util.UUID
 
 private class SettingLink(val title: String, val action: String, val terms: String)
 
@@ -119,6 +130,7 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
     val trimmed = query.text.toString().trim()
     val focus = remember { FocusRequester() }
     val hour = remember { LocalTime.now().hour }
+    val locale = currentLocale()
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     val contacts by produceState(emptyList<ContactHit>(), trimmed) { value = graph.contacts.search(trimmed) }
@@ -159,6 +171,21 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
             })
         }
         apps.forEach { app -> add(Hit("app:${app.key}", app.label, if (app.isWork) "Work" else null, null, app) { actions.launch(app, spots[app.key]?.takeIf { it.isAttached }?.boundsInWindow()) }) }
+        parseTask(trimmed, System.currentTimeMillis())?.let { task ->
+            add(Hit("task", "Add a task", listOfNotNull(task.text, task.due.takeIf { it > 0 }?.let { dueLabel(it, locale) }).joinToString(", "), Icons.Rounded.CheckBox) {
+                actions.edit { it.addTask(TaskItem(UUID.randomUUID().toString(), task.text, due = task.due), UUID.randomUUID().toString()) }
+                if (task.due > 0) actions.allowReminders(graph)
+                onClose()
+                actions.message("Added to your tasks")
+            })
+        }
+        parseNote(trimmed)?.let { text ->
+            add(Hit("note", "Save a note", text, Icons.AutoMirrored.Rounded.StickyNote2) {
+                actions.edit { it.copy(cards = it.cards + Card.Note(UUID.randomUUID().toString(), text)) }
+                onClose()
+                actions.message("Saved as a new note on your cards")
+            })
+        }
         contacts.forEach { contact ->
             add(Hit("contact:${contact.id}", contact.name, contact.number, Icons.Rounded.Person, number = contact.number) {
                 actions.open(Intent(Intent.ACTION_VIEW, contact.lookup))
@@ -222,7 +249,7 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
             OutlinedTextField(
                 query,
                 Modifier.fillMaxWidth().padding(vertical = 10.dp).focusRequester(focus),
-                placeholder = { Text("Apps, contacts, sums, timer 5") },
+                placeholder = { Text("Apps, contacts, sums, task buy milk") },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 inputTransformation = InputTransformation.maxLength(200),
                 shape = MaterialTheme.shapes.extraLarge,
