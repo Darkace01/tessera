@@ -1,8 +1,8 @@
 package dev.tessera.launcher.data
 
+import dev.tessera.launcher.feeds.Article
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import dev.tessera.launcher.feeds.Article
 
 @Serializable
 data class LauncherState(
@@ -20,9 +20,8 @@ data class LauncherState(
     val timer: TimerState = TimerState(),
     val shortcuts: List<PinnedShortcut> = emptyList(),
     val setupSeen: Boolean = false,
+    val touring: Boolean = false,
     val scores: Map<String, Int> = emptyMap(),
-    val assistant: String? = null,
-    val asked: List<String> = emptyList(),
     val looks: List<Look> = emptyList(),
     val feeds: List<FeedSource> = emptyList(),
     val readArticles: List<String> = emptyList(),
@@ -124,7 +123,7 @@ data class Settings(
     val iconShape: IconShape = IconShape.Rounded,
     val font: AppFont = AppFont.ChakraPetch,
     val motion: Motion = Motion.Lively,
-    val drawerPosition: DrawerPosition = DrawerPosition.Top,
+    val drawerPosition: DrawerPosition = DrawerPosition.Bottom,
     val drawerSide: DrawerSide = DrawerSide.Left,
     val showAppBox: Boolean = false,
     val appGrid: Boolean = false,
@@ -134,6 +133,7 @@ data class Settings(
     val showUsage: Boolean = true,
     val showGlance: Boolean = true,
     val showSuggestions: Boolean = true,
+    val suggestDocked: Boolean = false,
     val clockStyle: ClockStyle = ClockStyle.Digital,
     val hours: HourFormat = HourFormat.System,
     val showSeconds: Boolean = false,
@@ -145,6 +145,7 @@ data class Settings(
     val fahrenheit: Boolean = false,
     val place: Place? = null,
     val swipeDown: SwipeDownAction = SwipeDownAction.Search,
+    val swipeDownLeft: SwipeDownAction = SwipeDownAction.Notifications,
     val doubleTapToLock: Boolean = true,
     val haptics: Boolean = true,
     val hapticStrength: Float = 0.6f,
@@ -159,6 +160,7 @@ data class Settings(
     val cardOpacity: Float = 0.94f,
     val backdropBlur: Int = 0,
 ) {
+    fun pullDown(left: Boolean): SwipeDownAction = if (left) swipeDownLeft else swipeDown
     val touchStrength: Float get() = if (haptics) hapticStrength else 0f
     val cellWidth: Int get() = maxOf(iconSize + 16 + gap * 4, if (showLabels) 68 else 52)
     val dockIcon: Int get() = iconSize.coerceAtMost(72)

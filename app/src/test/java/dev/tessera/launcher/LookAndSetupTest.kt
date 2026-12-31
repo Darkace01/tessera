@@ -3,8 +3,7 @@ package dev.tessera.launcher
 import androidx.compose.ui.graphics.Color
 import dev.tessera.launcher.apps.IconMask
 import dev.tessera.launcher.assist.Assistant
-import dev.tessera.launcher.assist.pick
-import dev.tessera.launcher.data.ASKED_LIMIT
+import dev.tessera.launcher.assist.preferred
 import dev.tessera.launcher.data.AppPrefs
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.IconStyle
@@ -14,9 +13,7 @@ import dev.tessera.launcher.data.Mark
 import dev.tessera.launcher.data.MarkStyle
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.TaskItem
-import dev.tessera.launcher.data.recordAsk
 import dev.tessera.launcher.data.restore
-import dev.tessera.launcher.data.withoutDeviceBindings
 import dev.tessera.launcher.ui.cards.dotLines
 import dev.tessera.launcher.ui.search.parseAlarm
 import dev.tessera.launcher.ui.search.parseTimer
@@ -120,30 +117,20 @@ class LookAndSetupTest {
     }
 
     @Test
-    fun questionsAreRecentFirstWithoutRepeatsAndStayOutOfBackups() {
-        val state = (1..20).fold(LauncherState()) { s, n -> s.recordAsk("q$n") }.recordAsk("q15")
-        assertEquals(ASKED_LIMIT, state.asked.size)
-        assertEquals(listOf("q15", "q20", "q19"), state.asked.take(3))
-        assertTrue(state.withoutDeviceBindings().asked.isEmpty())
-    }
-
-    @Test
     fun restoringKeepsTheBestScoresAndSetup() {
-        val current = LauncherState(setupSeen = true, scores = mapOf("Snake" to 9), asked = listOf("mine"))
+        val current = LauncherState(setupSeen = true, scores = mapOf("Snake" to 9))
         val restored = current.restore(LauncherState(scores = mapOf("Snake" to 4, "Pong" to 6)))
         assertEquals(mapOf("Snake" to 9, "Pong" to 6), restored.scores)
         assertTrue(restored.setupSeen)
-        assertEquals(listOf("mine"), restored.asked)
     }
 
     @Test
-    fun theDefaultAssistantIsUsedUntilAnotherIsChosen() {
+    fun theDefaultAssistantIsPreferred() {
         val main = Assistant("main", "Main", true, true)
         val other = Assistant("other", "Other", false, true)
-        assertEquals(main, listOf(other, main).pick(null))
-        assertEquals(other, listOf(main, other).pick("other"))
-        assertEquals(main, listOf(main, other).pick("removed"))
-        assertNull(emptyList<Assistant>().pick("other"))
+        assertEquals(main, listOf(other, main).preferred())
+        assertEquals(other, listOf(other).preferred())
+        assertNull(emptyList<Assistant>().preferred())
     }
 
     @Test

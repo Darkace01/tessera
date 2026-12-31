@@ -38,6 +38,8 @@ class TileDragState(private val grid: LazyGridState) {
         private set
     var target by mutableStateOf<TileRef?>(null)
         private set
+    var startedLeft = false
+        internal set
     var pointerDown = false
         internal set
     internal var armed: TileRef? = null
@@ -116,6 +118,7 @@ fun Modifier.tileDrag(state: TileDragState): Modifier = pointerInput(state) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         state.pointerDown = true
+        state.startedLeft = down.position.x < size.width / 2
         var origin: Offset? = null
         var completed = false
         try {

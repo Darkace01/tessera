@@ -23,8 +23,9 @@ Releases up to 0.10.0 use the official app ID, so uninstall them before installi
 | Half open, tabletop | Cards above the fold, apps below |
 | Large tablet | All three side by side |
 
-Search, the dock and the menu sit at the bottom of the apps. Cards and conversations are a swipe away.
-Swipe up for every app from A to Z, as a list or a grid. Swipe down to close the open drawers.
+The dock and search sit at the bottom of the apps. Cards and conversations are a swipe away.
+Swipe up for every app from A to Z, as a list or a grid. Swipe down to close the open drawers; when they are closed, swipe down on the left for notifications or on the right to search (you can change both).
+Touch and hold the search button for the menu, and tap the plus in an open drawer to add apps to it.
 Touch and hold an app, a drawer or a card, then drag it to move it. Touch and hold a dock app to edit the dock in place.
 
 ## Features
@@ -34,9 +35,10 @@ Touch and hold an app, a drawer or a card, then drag it to move it. Touch and ho
 - App suggestions, search with sums, unit conversion, timers and alarms
 - Cards: eight clock styles, weather, calendar, media, tasks, notes with to-dos, habits, breathing, battery, work timer, quick controls, pinned shortcuts, screen time, year in dots, dice, widgets
 - News from the RSS and Atom feeds you choose, to read and save inside the launcher
-- Chats with replies and mark as read, other notifications, and a tab that hands questions to the phone's assistant
+- Chats with replies and mark as read and other notifications
 - Dot-style games: ping pong, snake, bricks, blocks and invaders
 - Focus now or on a schedule, with an optional auto-reply; daily limits, a screen time goal, app lock and hidden apps
+- A hands-on tour the first time you open it, and again from Settings
 - Six themes, your own primary and background colour, icon styles, shapes and packs, highlighted important apps, your own icon for any app, fonts, text and icon size
 - App tiles in larger sizes with live information, six calendar designs and more weather designs
 - Ready-made looks, plus your own to save and share, with corners, spacing and photo backgrounds

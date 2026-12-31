@@ -54,10 +54,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import dev.tessera.launcher.assist.pick
+import dev.tessera.launcher.assist.preferred
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.launchScore
@@ -71,6 +74,7 @@ import dev.tessera.launcher.search.UnitConverter
 import dev.tessera.launcher.ui.ActionRow
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.SearchGlyph
 import dev.tessera.launcher.ui.motion.appear
 import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.tiles.Tile
@@ -119,9 +123,9 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
 
     val contacts by produceState(emptyList<ContactHit>(), trimmed) { value = graph.contacts.search(trimmed) }
     val apps = remember(trimmed, entries, state.launches) { rankApps(trimmed, entries.values, state, hour, 6) }
-    val suggested = remember(entries, state.launches) {
+    val suggested = remember(entries, state.launches, state.favourites, state.settings.suggestDocked) {
         val ranked = state.suggestions(entries.values.toList(), hour, 8)
-        ranked.ifEmpty { state.favourites.mapNotNull(entries::get).take(8) }
+        ranked.ifEmpty { entries.values.filter { state.settings.suggestDocked || it.key !in state.favourites }.sortedBy { it.label.lowercase() }.take(8) }
     }
 
     fun copy(value: String) {
@@ -129,8 +133,9 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
         actions.message("Copied $value")
     }
 
-    val helper = remember(state.assistant) { graph.assistants.installed().pick(state.assistant) }
+    val helper = remember { graph.assistants.installed().preferred() }
 
+    val spots = remember { HashMap<String, LayoutCoordinates>() }
     val hits = buildList {
         if (trimmed.isEmpty()) return@buildList
         Calculator.evaluate(trimmed)?.let { result ->
@@ -153,7 +158,7 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
                 actions.open(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, time.hour).putExtra(AlarmClock.EXTRA_MINUTES, time.minute))
             })
         }
-        apps.forEach { app -> add(Hit("app:${app.key}", app.label, if (app.isWork) "Work" else null, null, app) { actions.launch(app) }) }
+        apps.forEach { app -> add(Hit("app:${app.key}", app.label, if (app.isWork) "Work" else null, null, app) { actions.launch(app, spots[app.key]?.takeIf { it.isAttached }?.boundsInWindow()) }) }
         contacts.forEach { contact ->
             add(Hit("contact:${contact.id}", contact.name, contact.number, Icons.Rounded.Person, number = contact.number) {
                 actions.open(Intent(Intent.ACTION_VIEW, contact.lookup))
@@ -183,7 +188,7 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp)) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true, verticalArrangement = Arrangement.Bottom) {
                 items(hits, key = { it.id }) { hit ->
-                    val leading: @Composable () -> Unit = { hit.app?.let { AppIcon(it, 36.dp, state.settings.iconPack, state.settings.iconStyle) } }
+                    val leading: @Composable () -> Unit = { hit.app?.let { AppIcon(it, 36.dp, state.settings.iconPack, state.settings.iconStyle, Modifier.onPlaced { at -> spots[it.key] = at }) } }
                     Row(moving(), verticalAlignment = Alignment.CenterVertically) {
                         leading()
                         Box(Modifier.weight(1f)) {
@@ -221,7 +226,7 @@ fun SearchOverlay(state: LauncherState, entries: Map<String, AppEntry>, focused:
                 lineLimits = TextFieldLineLimits.SingleLine,
                 inputTransformation = InputTransformation.maxLength(200),
                 shape = MaterialTheme.shapes.extraLarge,
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                leadingIcon = { SearchGlyph(24.dp) },
                 trailingIcon = { IconButton({ if (query.text.isEmpty()) onClose() else query.clearText() }) { Icon(Icons.Rounded.Close, if (query.text.isEmpty()) "Close search" else "Clear") } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 onKeyboardAction = { hits.firstOrNull()?.run?.invoke() },

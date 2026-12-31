@@ -22,7 +22,6 @@ CARDS
 
 CONVERSATIONS
 • Messages from your chat apps in one list, with replies and mark as read
-• Ask your phone's assistant from its own tab; answers open in the assistant's app
 • Other notifications below them
 
 FOCUS

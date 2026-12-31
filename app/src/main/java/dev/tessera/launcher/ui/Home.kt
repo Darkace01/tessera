@@ -57,6 +57,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -80,11 +82,14 @@ import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.SwipeDownAction
 import dev.tessera.launcher.data.SwipeUpAction
+import dev.tessera.launcher.data.TourStep
 import dev.tessera.launcher.data.addDrawer
 import dev.tessera.launcher.data.collapseAll
+import dev.tessera.launcher.data.tourSteps
 import dev.tessera.launcher.games.GameKind
 import dev.tessera.launcher.graph
 import dev.tessera.launcher.guard.GuardService
+import dev.tessera.launcher.guard.openShade
 import dev.tessera.launcher.ui.cards.CardsPane
 import dev.tessera.launcher.ui.cards.NoteScreen
 import dev.tessera.launcher.ui.cards.rememberMinute
@@ -94,6 +99,8 @@ import dev.tessera.launcher.ui.games.GamesScreen
 import dev.tessera.launcher.ui.motion.LocalPaneActive
 import dev.tessera.launcher.ui.motion.appear
 import dev.tessera.launcher.ui.motion.lively
+import dev.tessera.launcher.ui.motion.popIn
+import dev.tessera.launcher.ui.motion.popOut
 import dev.tessera.launcher.ui.search.SearchOverlay
 import dev.tessera.launcher.ui.settings.FocusScreen
 import dev.tessera.launcher.ui.settings.HiddenAppsScreen
@@ -104,6 +111,7 @@ import dev.tessera.launcher.ui.settings.missingAccess
 import dev.tessera.launcher.ui.tiles.AllApps
 import dev.tessera.launcher.ui.tiles.AppSheet
 import dev.tessera.launcher.ui.tiles.DockEditor
+import dev.tessera.launcher.ui.tiles.DrawerFiller
 import dev.tessera.launcher.ui.tiles.DrawerSheet
 import dev.tessera.launcher.ui.tiles.TilesPane
 import dev.tessera.launcher.ui.tiles.tilesModel
@@ -121,7 +129,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar: SnackbarHostState) {
-    val graph = LocalContext.current.graph
+    val context = LocalContext.current
+    val graph = context.graph
     val actions = LocalActions.current
     val scope = rememberCoroutineScope()
     val installed by graph.apps.installed.collectAsStateWithLifecycle()
@@ -135,6 +144,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
     var menuFor by rememberSaveable { mutableStateOf<String?>(null) }
     var menuSuggested by rememberSaveable { mutableStateOf(false) }
     var drawerMenu by rememberSaveable { mutableStateOf<String?>(null) }
+    var filling by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var dockEditing by rememberSaveable { mutableStateOf(false) }
     var openNote by rememberSaveable { mutableStateOf<String?>(null) }
@@ -155,7 +165,31 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
     }
 
     val touch by rememberUpdatedState(LocalTouch.current)
-    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { touch?.play(Touch.Tap) } }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.currentPage }.drop(1).collect {
+            focus.clearFocus(true)
+            touch?.play(Touch.Tap)
+        }
+    }
+
+    val display = LocalWindowInfo.current.containerDpSize
+    val paged = paneLayout(display.width.value, display.height.value, hinge) == PaneLayout.Pager
+    val steps = remember(state.settings, paged) { tourSteps(state.settings, paged) }
+    var tourAt by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(state.touring) { if (!state.touring) tourAt = 0 }
+    val reached: (TourStep) -> Unit = { step ->
+        if (state.touring && steps.getOrNull(tourAt) == step) {
+            tourAt++
+            touch?.play(Touch.Confirm)
+        }
+    }
+    val arrived by rememberUpdatedState(reached)
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.drop(1).collect {
+            if (it == Space.Cards.ordinal) arrived(TourStep.Cards) else if (it == Space.Conversations.ordinal) arrived(TourStep.Chats)
+        }
+    }
 
     LaunchedEffect(now / 60_000) { graph.usage.refresh() }
     LaunchedEffect(homePresses) {
@@ -195,12 +229,24 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
     }
     val host = LocalActivity.current
     val closing by rememberUpdatedState(state.settings.closeOnLeave)
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (closing && host?.isChangingConfigurations != true) actions.edit { it.collapseAll(true) } }
+    var away by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (host?.isChangingConfigurations == true) return@LifecycleEventEffect
+        focus.clearFocus(true)
+        away = true
+        if (overlay == Overlay.Search || overlay == Overlay.All) overlay = Overlay.None
+        if (closing) actions.edit { it.collapseAll(true) }
+    }
+    LaunchedEffect(resumed) {
+        if (!resumed) return@LaunchedEffect
+        delay(300)
+        away = false
+    }
     val still = state.settings.motion == Motion.Off
     val depth by animateFloatAsState(if (overlay == Overlay.None || still) 1f else 0.94f, lively(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "depth")
     val slide = lively<IntOffset>(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
     val rising: (Int) -> EnterTransition = { part -> if (still) EnterTransition.None else fadeIn() + slideInVertically(slide) { it / part } }
-    val sinking: (Int) -> ExitTransition = { part -> if (still) ExitTransition.None else fadeOut() + slideOutVertically(slide) { it / part } }
+    val sinking: (Int) -> ExitTransition = { part -> if (still || away) ExitTransition.None else fadeOut() + slideOutVertically(slide) { it / part } }
 
     val background = MaterialTheme.colorScheme.background
     val scrim = if (LocalWallpaperVisible.current) Modifier.background(background.copy(alpha = state.settings.wallpaperDim)) else Modifier
@@ -224,11 +270,14 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                 grid = grid,
                 onSearch = { overlay = Overlay.Search },
                 onSettings = { overlay = Overlay.Settings },
+                onMenuOpened = { reached(TourStep.Menu) },
+                onDrawerToggle = { reached(TourStep.Drawer) },
                 onFocus = { overlay = Overlay.Focus },
-                onPullDown = {
-                    when (state.settings.swipeDown) {
+                onPullDown = { left ->
+                    reached(if (left) TourStep.PullLeft else TourStep.PullRight)
+                    when (state.settings.pullDown(left)) {
                         SwipeDownAction.Search -> overlay = Overlay.Search
-                        SwipeDownAction.Notifications -> if (!GuardService.openShade()) actions.message("Turn on the guard service in Settings to use this gesture.")
+                        SwipeDownAction.Notifications -> if (!openShade(context)) actions.message("Turn on the guard service in Settings to use this gesture.")
                         SwipeDownAction.Nothing -> Unit
                     }
                 },
@@ -239,6 +288,7 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                     }
                 },
                 onAppMenu = {
+                    reached(TourStep.App)
                     menuSuggested = false
                     menuFor = it.key
                 },
@@ -249,13 +299,18 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                 onGames = { overlay = Overlay.Games },
                 onDrawerMenu = { drawerMenu = it.id },
                 onNewDrawer = { naming = true },
+                onFillDrawer = {
+                    filling = it.id
+                    overlay = Overlay.Drawer
+                },
                 onAllApps = { overlay = Overlay.All },
                 onNews = { overlay = Overlay.News },
                 onSwipeUp = {
+                    reached(TourStep.Up)
                     when (state.settings.swipeUp) {
                         SwipeUpAction.Apps -> overlay = Overlay.All
                         SwipeUpAction.Search -> overlay = Overlay.Search
-                        SwipeUpAction.Notifications -> if (!GuardService.openShade()) actions.message("Turn on the guard service in Settings to use this gesture.")
+                        SwipeUpAction.Notifications -> if (!openShade(context)) actions.message("Turn on the guard service in Settings to use this gesture.")
                         SwipeUpAction.Nothing -> Unit
                     }
                 },
@@ -336,6 +391,10 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
                 Overlay.Settings -> SettingsScreen(state, { overlay = Overlay.Hidden }, { overlay = Overlay.Setup }) { overlay = Overlay.None }
                 Overlay.Focus -> FocusScreen(state, installed) { overlay = Overlay.None }
                 Overlay.Dock -> DockEditor(state, model) { overlay = Overlay.None }
+                Overlay.Drawer -> {
+                    val target = remember { filling }
+                    target?.let { DrawerFiller(it, state, model) { overlay = Overlay.None } }
+                }
                 Overlay.Usage -> UsageScreen(state) { overlay = Overlay.None }
                 Overlay.Note -> {
                     val shownNote = remember { openNote }
@@ -355,6 +414,13 @@ fun Home(state: LauncherState, hinge: Hinge?, homePresses: Flow<Unit>, snackbar:
             } }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 96.dp).widthIn(max = 480.dp).imePadding())
+        val guiding = state.touring && state.onboarded && !focused && overlay == Overlay.None && menuFor == null && drawerMenu == null && !naming && !dockEditing
+        AnimatedVisibility(guiding, Modifier.align(Alignment.TopCenter).padding(top = top + 72.dp).padding(horizontal = 16.dp), enter = popIn(), exit = popOut()) {
+            TourCard(steps, tourAt.coerceAtMost(steps.size), state.settings, { tourAt++ }, {
+                actions.edit { it.copy(touring = false) }
+                scope.launch { pager.animateScrollToPage(Space.Tiles.ordinal) }
+            })
+        }
         if (!state.onboarded) Welcome()
     }
 
@@ -379,13 +445,16 @@ private val EDGE = 10.dp
 @Composable
 private fun SidePager(modifier: Modifier, padding: PaddingValues, pane: @Composable (Space, PaddingValues) -> Unit) {
     val spaces = listOf(Space.Cards, Space.Conversations)
-    HorizontalPager(rememberPagerState { spaces.size }, modifier.fillMaxSize(), pageSpacing = 14.dp, key = { it }) { page -> pane(spaces[page], padding) }
+    val pager = rememberPagerState { spaces.size }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { focus.clearFocus(true) } }
+    HorizontalPager(pager, modifier.fillMaxSize(), pageSpacing = 14.dp, key = { it }) { page -> pane(spaces[page], padding) }
 }
 
 @Composable
 private fun Welcome() {
     val actions = LocalActions.current
-    val done = { actions.edit { it.copy(onboarded = true) } }
+    val done = { actions.edit { it.copy(onboarded = true, touring = true) } }
     val ink = MaterialTheme.colorScheme.onBackground
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(enabled = false) {}.windowInsetsPadding(WindowInsets.safeDrawing),
@@ -399,12 +468,12 @@ private fun Welcome() {
             }
             Text("A calmer home screen", Modifier.appear(550), style = MaterialTheme.typography.headlineLarge, color = ink)
             Text(
-                "Your apps are already sorted into drawers. Swipe up for every app, and swipe down to close your drawers. Swipe left or right for conversations and cards.",
+                "Your apps are already sorted into drawers, with your cards and chats a swipe away.",
                 Modifier.appear(650),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "Touch and hold any app or drawer to change it, or drag it to a new place. No ads, no account, no tracking.",
+                "Next, a short tour lets you try each gesture. No ads, no account, no tracking.",
                 Modifier.appear(750),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

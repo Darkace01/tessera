@@ -40,8 +40,6 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +71,6 @@ import dev.tessera.launcher.ui.motion.LocalMotion
 import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.touch.Button
 import dev.tessera.launcher.ui.touch.IconButton
-import dev.tessera.launcher.ui.touch.SegmentedButton
 import dev.tessera.launcher.ui.touch.TextButton
 import dev.tessera.launcher.ui.touch.clickable
 import kotlinx.coroutines.launch
@@ -96,20 +93,9 @@ fun ConversationsPane(state: LauncherState, focused: Boolean, contentPadding: Pa
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val open = visible.firstOrNull { it.id == openId }
 
-    var assisting by rememberSaveable { mutableStateOf(false) }
     val unread = visible.filter { it.unread }
 
     Column(modifier.fillMaxSize().padding(contentPadding)) {
-        if (open == null || assisting) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                SegmentedButton(!assisting, { assisting = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text(if (unread.isEmpty()) "Chats" else "Chats (${unread.size})") }
-                SegmentedButton(assisting, { assisting = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Assistant") }
-            }
-        }
-        if (assisting) {
-            AssistantPane(state)
-            return@Column
-        }
         val screen = when {
             open != null -> open.id
             !connected && !graph.hub.allowed() -> ACCESS

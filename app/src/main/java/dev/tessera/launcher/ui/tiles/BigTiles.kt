@@ -110,6 +110,7 @@ fun PackedTiles(
     usage: Map<String, Long>,
     drag: TileDragState,
     columns: Int,
+    onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -117,7 +118,7 @@ fun PackedTiles(
     val settings = state.settings
     val roles = remember { tileRoles(context) }
     val sizes = section.apps.map { state.appPrefs[it.key]?.size ?: TileSize.Normal }
-    val cells = remember(sizes, columns) { packTiles(sizes, columns) }
+    val cells = remember(sizes, columns) { packTiles(sizes + TileSize.Normal, columns) }
     val unit = tileHeight(settings)
     Layout(
         modifier = modifier.fillMaxWidth(),
@@ -138,6 +139,7 @@ fun PackedTiles(
                     }
                 }
             }
+            AddTile(section.drawer.name, settings, onAdd, Modifier.glide())
         },
     ) { items, constraints ->
         val width = constraints.maxWidth

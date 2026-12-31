@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,9 +45,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -64,6 +67,7 @@ import dev.tessera.launcher.search.byLetter
 import dev.tessera.launcher.search.letterAt
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.SearchGlyph
 import dev.tessera.launcher.ui.motion.Pop
 import dev.tessera.launcher.ui.motion.Swap
 import dev.tessera.launcher.ui.motion.moving
@@ -120,7 +124,7 @@ fun AllApps(state: LauncherState, model: TilesModel, badges: Map<String, Int>, o
                                     { actions.launch(app, it) }, { onAppMenu(app) }, moving(),
                                 )
                             } else {
-                                ListedApp(app, state, badges[app.packageName] ?: 0, { actions.launch(app) }, { onAppMenu(app) }, moving())
+                                ListedApp(app, state, badges[app.packageName] ?: 0, { actions.launch(app, it) }, { onAppMenu(app) }, moving())
                             }
                         }
                     }
@@ -157,25 +161,26 @@ private fun FloatingSearch(onSearch: () -> Unit, modifier: Modifier) {
         interactionSource = source,
     ) {
         Row(Modifier.padding(horizontal = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Search, null)
+            SearchGlyph(24.dp)
             Text("Search apps", style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
 
 @Composable
-private fun ListedApp(app: AppEntry, state: LauncherState, badge: Int, onOpen: () -> Unit, onHold: () -> Unit, modifier: Modifier) {
+private fun ListedApp(app: AppEntry, state: LauncherState, badge: Int, onOpen: (Rect?) -> Unit, onHold: () -> Unit, modifier: Modifier) {
     val source = remember { MutableInteractionSource() }
     val locked = app.packageName in state.lockedPackages
+    val holder = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Row(
         modifier.fillMaxWidth().pressable(source, 0.97f).clip(MaterialTheme.shapes.medium)
-            .combinedClickable(source, LocalIndication.current, onLongClick = onHold, onClick = onOpen)
+            .combinedClickable(source, LocalIndication.current, onLongClick = onHold, onClick = { onOpen(holder[0]?.takeIf { it.isAttached }?.boundsInWindow()) })
             .semantics(mergeDescendants = true) { contentDescription = app.label + if (locked) ", locked" else "" }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
-        AppIcon(app, 42.dp, state.settings.iconPack, state.settings.iconStyle)
+        AppIcon(app, 42.dp, state.settings.iconPack, state.settings.iconStyle, Modifier.onPlaced { holder[0] = it })
         Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (locked) Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (badge > 0 && state.settings.showBadges) Text(if (badge > 9) "9+" else "$badge", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)

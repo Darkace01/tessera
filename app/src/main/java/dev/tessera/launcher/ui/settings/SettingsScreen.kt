@@ -284,6 +284,7 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
 
             AccordionSection(accordion, "Apps", if (state.hiddenKeys.isEmpty()) "Suggestions, notification counts, hidden apps" else "${state.hiddenKeys.size} hidden", Icons.Rounded.AutoAwesome) {
                 Toggle("Suggested apps row", settings.showSuggestions, "The row at the top with what you usually open at this time") { on -> set { it.copy(showSuggestions = on) } }
+                Toggle("Suggest apps that are in the dock", settings.suggestDocked) { on -> set { it.copy(suggestDocked = on) } }
                 Toggle("Live information on bigger tiles", settings.liveTiles, "Never shown for locked apps") { on -> set { it.copy(liveTiles = on) } }
                 Toggle("Notification counts", settings.showBadges) { on -> set { it.copy(showBadges = on) } }
                 ActionRow("Hidden apps", detail = "${state.hiddenKeys.size} hidden", onClick = {
@@ -291,11 +292,13 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
                 })
             }
 
-            AccordionSection(accordion, "Gestures", "Up: ${settings.swipeUp.title.lowercase()}, down: ${settings.swipeDown.name.lowercase()}", Icons.Rounded.Swipe) {
+            AccordionSection(accordion, "Gestures", "Up: ${settings.swipeUp.title.lowercase()}, down: ${listOf(settings.swipeDownLeft, settings.swipeDown).distinct().joinToString(" and ") { it.name.lowercase() }}", Icons.Rounded.Swipe) {
                 Label("Swipe up")
                 Choices(SwipeUpAction.entries, settings.swipeUp, { it.title }) { action -> set { it.copy(swipeUp = action) } }
-                Label("Swipe down")
-                Hint("Swipe down to close your drawers. When they're closed, swipe down opens:")
+                Hint("Swiping down closes any open drawers first.")
+                Label("Swipe down on the left")
+                Choices(SwipeDownAction.entries, settings.swipeDownLeft, { it.name }) { action -> set { it.copy(swipeDownLeft = action) } }
+                Label("Swipe down on the right")
                 Choices(SwipeDownAction.entries, settings.swipeDown, { it.name }) { action -> set { it.copy(swipeDown = action) } }
                 Toggle("Double tap to turn off the screen", settings.doubleTapToLock) { on -> set { it.copy(doubleTapToLock = on) } }
             }
@@ -326,6 +329,10 @@ fun SettingsScreen(state: LauncherState, onHidden: () -> Unit, onSetup: () -> Un
                     if (state.lockedPackages.isNotEmpty() || state.hiddenKeys.isNotEmpty()) actions.authenticate("Restore a backup", open) else open()
                 })
             }
+            ActionRow("Take the tour", detail = "A short walkthrough of the home screen", onClick = {
+                actions.edit { it.copy(touring = true) }
+                onBack()
+            })
             Hint("Tessera ${BuildConfig.VERSION_NAME}")
         }
     }

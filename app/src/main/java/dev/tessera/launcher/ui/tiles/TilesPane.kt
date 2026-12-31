@@ -1,8 +1,18 @@
 package dev.tessera.launcher.ui.tiles
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,22 +48,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.RssFeed
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.UnfoldLess
-import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,7 +76,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -98,7 +96,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
@@ -111,6 +108,7 @@ import dev.tessera.launcher.data.DrawerPosition
 import dev.tessera.launcher.data.DrawerSide
 import dev.tessera.launcher.data.DrawerStyle
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.SwipeDownAction
 import dev.tessera.launcher.data.SwipeUpAction
@@ -130,6 +128,7 @@ import dev.tessera.launcher.ui.LocalCardOpacity
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.cards.rememberMinute
 import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.motion.LocalMotion
 import dev.tessera.launcher.ui.motion.Pop
 import dev.tessera.launcher.ui.motion.Swap
 import dev.tessera.launcher.ui.motion.appear
@@ -138,12 +137,11 @@ import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.motion.wiggle
 import dev.tessera.launcher.ui.settings.moved
-import dev.tessera.launcher.ui.touch.DropdownMenuItem
+import dev.tessera.launcher.ui.theme.inkOn
 import dev.tessera.launcher.ui.touch.IconButton
 import dev.tessera.launcher.ui.touch.TextButton
 import dev.tessera.launcher.ui.touch.clickable
 import dev.tessera.launcher.ui.touch.combinedClickable
-import dev.tessera.launcher.ui.theme.inkOn
 import dev.tessera.launcher.usage.formatDuration
 import java.time.Instant
 import java.time.ZoneId
@@ -181,15 +179,18 @@ fun TilesPane(
     contentPadding: PaddingValues,
     grid: LazyGridState,
     onSearch: () -> Unit,
+    onMenuOpened: () -> Unit,
+    onDrawerToggle: () -> Unit,
     onSettings: () -> Unit,
     onFocus: () -> Unit,
-    onPullDown: () -> Unit,
+    onPullDown: (Boolean) -> Unit,
     onDoubleTap: () -> Unit,
     onAppMenu: (AppEntry) -> Unit,
     onSuggestedMenu: (AppEntry) -> Unit,
     onDrawerMenu: (Drawer) -> Unit,
     onGames: () -> Unit,
     onNewDrawer: () -> Unit,
+    onFillDrawer: (Drawer) -> Unit,
     onAllApps: () -> Unit,
     onNews: () -> Unit,
     onSwipeUp: () -> Unit,
@@ -246,11 +247,11 @@ fun TilesPane(
 
     val now = rememberMinute()
     val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
-    val suggested = remember(model, state.launches, settings.showSuggestions, hour) {
-        if (settings.showSuggestions) state.suggestions(model.entries.values.filter { it.key !in state.favourites }, hour, 12) else emptyList()
+    val suggested = remember(model, state.launches, settings.showSuggestions, settings.suggestDocked, hour) {
+        if (settings.showSuggestions) state.suggestions(model.entries.values.toList(), hour, 12) else emptyList()
     }
     val dockBottom = contentPadding.calculateBottomPadding()
-    val anyOpen = state.homeDrawers.any { !it.collapsed && it.apps.isNotEmpty() }
+    val anyOpen = state.homeDrawers.any { !it.collapsed }
     val opened = remember { HashMap<String, Long>() }
     val collapse: (Boolean) -> Unit = { closed ->
         if (!closed) state.homeDrawers.forEach { if (it.collapsed) opened[it.id] = SystemClock.uptimeMillis() }
@@ -260,11 +261,12 @@ fun TilesPane(
         if (settings.swipeUp != SwipeUpAction.Nothing) haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
         onSwipeUp()
     }) {
-        if (anyOpen && !focused || settings.swipeDown != SwipeDownAction.Nothing) haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+        val left = drag.startedLeft
+        if (anyOpen && !focused || settings.pullDown(left) != SwipeDownAction.Nothing) haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
         if (anyOpen && !focused) {
             collapse(true)
         } else {
-            onPullDown()
+            onPullDown(left)
         }
     }
     val pinned = if (focused) 1 else (if (onGlance != null) 1 else 0) + (if (suggested.isNotEmpty()) 1 else 0)
@@ -313,7 +315,7 @@ fun TilesPane(
         drag.shift = { ref ->
             val apps = currentModel.drawers.firstOrNull { it.drawer.id == ref.section }?.apps.orEmpty()
             val index = apps.indexOfFirst { it.key == ref.key }
-            if (index < 0) 0f else shift(index, apps.size)
+            if (index < 0) 0f else shift(index, apps.size + 1)
         }
         CompositionLocalProvider(LocalLayoutDirection provides gridDirection) { LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -357,11 +359,11 @@ fun TilesPane(
                             targeted = drag.target == header,
                             place = place,
                             onToggle = {
+                                onDrawerToggle()
                                 if (drawer.collapsed) opened[drawer.id] = SystemClock.uptimeMillis()
                                 actions.edit { s -> s.updateDrawer(drawer.id) { it.copy(collapsed = !it.collapsed) } }
                             },
                             closed = drawer.collapsed || lifted != null,
-                            onMenu = { onDrawerMenu(drawer) },
                             onHold = { drag.hold(header) },
                             modifier = moving().alpha(if (lifted == drawer.id) 0.3f else 1f).semantics {
                                 customActions = listOf(-1 to "Move up", 1 to "Move down").map { (by, label) ->
@@ -375,7 +377,7 @@ fun TilesPane(
                     }
                     if (!drawer.collapsed && lifted == null && section.apps.any { (state.appPrefs[it.key]?.size ?: TileSize.Normal) != TileSize.Normal }) {
                         item(key = "packed|${drawer.id}", span = { GridItemSpan(maxLineSpan) }, contentType = "packed") {
-                            PackedTiles(section, state, badges, usage, drag, columns, moving())
+                            PackedTiles(section, state, badges, usage, drag, columns, { onFillDrawer(drawer) }, moving())
                         }
                     } else if (!drawer.collapsed && lifted == null) {
                         itemsIndexed(section.apps, key = { _, app -> TileRef(drawer.id, app.key).id }, contentType = { _, _ -> "tile" }) { index, app ->
@@ -385,8 +387,15 @@ fun TilesPane(
                                 drag.target == ref && drag.dragging != ref, if (drag.dragging == ref) 0.25f else 1f,
                                 { actions.launch(app, it) },
                                 { drag.hold(ref) },
-                                moving().graphicsLayer { translationX = shift(index, section.apps.size) }
+                                moving().graphicsLayer { translationX = shift(index, section.apps.size + 1) }
                                     .appear(index.coerceAtMost(16) * 18, remember { SystemClock.uptimeMillis() - (opened[drawer.id] ?: 0) < 600 }),
+                            )
+                        }
+                        item(key = "add|${drawer.id}", contentType = "add") {
+                            AddTile(
+                                drawer.name, settings, { onFillDrawer(drawer) },
+                                moving().graphicsLayer { translationX = shift(section.apps.size, section.apps.size + 1) }
+                                    .appear(section.apps.size.coerceAtMost(16) * 18, remember { SystemClock.uptimeMillis() - (opened[drawer.id] ?: 0) < 600 }),
                             )
                         }
                     }
@@ -411,19 +420,15 @@ fun TilesPane(
             shadowElevation = 3.dp,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Swap(dockEditing) { editing ->
-                    if (editing) {
-                        IconButton(onAddToDock) { Icon(Icons.Rounded.Add, "Add apps to dock", tint = MaterialTheme.colorScheme.primary) }
-                    } else {
-                        IconButton(onSearch) { Icon(Icons.Rounded.Search, "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
+                Pop(dockEditing) {
+                    IconButton(onAddToDock) { Icon(Icons.Rounded.Add, "Add apps to dock", tint = MaterialTheme.colorScheme.primary) }
                 }
                 Dock(model.favourites, settings, badges, state.lockedPackages, drag, dockEditing, actions::launch, onAddToDock, onAppMenu, { app -> actions.edit { it.removeFavourite(app.key) } }, Modifier.weight(1f))
                 Swap(dockEditing) { editing ->
                     if (editing) {
                         IconButton({ onDockEditing(false) }) { Icon(Icons.Rounded.Check, "Finish editing dock", tint = MaterialTheme.colorScheme.primary) }
                     } else {
-                        HomeMenu(focused, anyOpen, onSettings, onAllApps, { onDockEditing(true) }, onNewDrawer, onNews.takeIf { state.feeds.isNotEmpty() }, onGames, onFocus, collapse)
+                        SearchButton(onSearch, onMenuOpened, focused, anyOpen, onSettings, onAllApps, { onDockEditing(true) }, onNewDrawer, onNews.takeIf { state.feeds.isNotEmpty() }, onGames, onFocus, collapse)
                     }
                 }
             }
@@ -562,48 +567,6 @@ private fun Dock(
     }
 }
 
-@Composable
-private fun HomeMenu(
-    focused: Boolean,
-    anyOpen: Boolean,
-    onSettings: () -> Unit,
-    onAllApps: () -> Unit,
-    onEditDock: () -> Unit,
-    onNewDrawer: () -> Unit,
-    onNews: (() -> Unit)?,
-    onGames: () -> Unit,
-    onFocus: () -> Unit,
-    onCollapse: (Boolean) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    @Composable
-    fun Entry(label: String, icon: ImageVector, action: () -> Unit) = DropdownMenuItem(
-        { Text(label, style = MaterialTheme.typography.bodyLarge) },
-        {
-            open = false
-            action()
-        },
-        leadingIcon = { Icon(icon, null) },
-    )
-    Box {
-        IconButton({ open = true }) {
-            Icon(Icons.Rounded.MoreVert, "Menu", tint = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        DropdownMenu(open, { open = false }, offset = DpOffset(0.dp, (-20).dp), shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
-            Entry("Settings", Icons.Rounded.Settings, onSettings)
-            Entry("All apps", Icons.Rounded.Apps, onAllApps)
-            if (!focused) {
-                Entry("Edit dock", Icons.Rounded.Edit, onEditDock)
-                Entry("New drawer", Icons.Rounded.CreateNewFolder, onNewDrawer)
-                Entry(if (anyOpen) "Close all drawers" else "Open all drawers", if (anyOpen) Icons.Rounded.UnfoldLess else Icons.Rounded.UnfoldMore) { onCollapse(anyOpen) }
-            }
-            if (!focused && onNews != null) Entry("News", Icons.Rounded.RssFeed, onNews)
-            if (!focused) Entry("Games", Icons.Rounded.SportsEsports, onGames)
-            Entry("Focus", Icons.Rounded.Timer, onFocus)
-        }
-    }
-}
-
 private fun dockHeight(settings: Settings) = (settings.dockSlot + 14).dp
 
 private fun tilePadding(settings: Settings): Dp = (5 + settings.gap).dp
@@ -623,7 +586,6 @@ private fun DrawerHeader(
     place: Int,
     closed: Boolean,
     onToggle: () -> Unit,
-    onMenu: () -> Unit,
     onHold: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -652,12 +614,12 @@ private fun DrawerHeader(
             .background(back)
             .combinedClickable(source, LocalIndication.current, onLongClick = onHold, onClick = onToggle)
             .semantics { stateDescription = if (drawer.collapsed) "Collapsed" else "Expanded" }
-            .padding(start = 8.dp)
+            .padding(start = 8.dp, end = 12.dp)
             .heightIn(min = 50.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (centred) Box(Modifier.size(40.dp))
+        if (centred) Box(Modifier.size(28.dp))
         Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp, if (centred) Alignment.CenterHorizontally else Alignment.Start), Alignment.CenterVertically) {
             if (!plain) Box(Modifier.size(36.dp).background((if (filled) ink else tint).copy(alpha = chip), RoundedCornerShape((settings.corners * 0.55f).dp)), Alignment.Center) {
                 GlyphIcon(drawer.shownGlyph, if (settings.drawerIconBackground) 23.dp else 27.dp, if (filled) ink else tint, trigger = drawer.collapsed, wait = place * 70, repeatAfter = 7_000)
@@ -681,7 +643,66 @@ private fun DrawerHeader(
                 section.apps.take(4).forEach { AppIcon(it, 22.dp, settings.iconPack, settings.iconStyle, tint = if (filled) ink else null) }
             }
         }
-        IconButton(onMenu) { Icon(Icons.Rounded.MoreHoriz, "${drawer.name} options", tint = quiet) }
+        ToggleArrow(drawer.collapsed, if (filled) ink else tint, centred)
+    }
+}
+
+@Composable
+private fun ToggleArrow(collapsed: Boolean, tint: Color, keepSpace: Boolean) {
+    var last by remember { mutableStateOf(collapsed) }
+    var shown by remember { mutableStateOf(false) }
+    val travel = remember { Animatable(0f) }
+    val still = LocalMotion.current == Motion.Off
+    LaunchedEffect(collapsed) {
+        if (last == collapsed) return@LaunchedEffect
+        last = collapsed
+        shown = true
+        if (still) {
+            delay(700)
+        } else {
+            repeat(2) {
+                travel.snapTo(-1f)
+                travel.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            }
+        }
+        shown = false
+    }
+    Box(if (keepSpace) Modifier.size(28.dp) else Modifier, Alignment.Center) {
+        AnimatedVisibility(
+            shown,
+            enter = if (still) EnterTransition.None else fadeIn() + expandHorizontally(),
+            exit = if (still) ExitTransition.None else fadeOut() + shrinkHorizontally(),
+            label = "arrow",
+        ) {
+            Icon(
+                if (last) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                null,
+                Modifier.size(28.dp).graphicsLayer {
+                    translationY = travel.value * 7.dp.toPx() * if (last) -1 else 1
+                    alpha = if (still) 1f else 1 - abs(travel.value) * 0.75f
+                },
+                tint = tint,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AddTile(drawer: String, settings: Settings, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val source = remember { MutableInteractionSource() }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier.fillMaxWidth().pressable(source, 0.88f).clip(MaterialTheme.shapes.medium)
+            .clickable(source, LocalIndication.current, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = "Add apps to $drawer" }
+            .padding(horizontal = 4.dp, vertical = tilePadding(settings)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(settings.iconSize.dp), Alignment.Center) {
+            Icon(Icons.Rounded.Add, null, Modifier.size((settings.iconSize * 0.78f).dp).border(1.5.dp, quiet.copy(alpha = 0.5f), CircleShape).padding((settings.iconSize * 0.14f).dp), tint = quiet)
+        }
+        if (settings.showLabels) TileLabel("Add")
     }
 }
 

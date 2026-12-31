@@ -107,6 +107,9 @@ class LayoutOpsTest {
         assertEquals(listOf(chat, bank), state.suggestions(all, 9, 4))
         assertEquals(listOf(bank, chat), state.suggestions(all, 21, 4))
         assertEquals(listOf(chat), state.updateApp(bank.key) { it.copy(hidden = true) }.suggestions(all, 21, 4))
+        val docked = state.addFavourite(bank.key)
+        assertEquals(listOf(chat), docked.suggestions(all, 21, 4))
+        assertEquals(listOf(bank, chat), docked.copy(settings = docked.settings.copy(suggestDocked = true)).suggestions(all, 21, 4))
     }
 
     @Test

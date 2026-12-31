@@ -18,12 +18,11 @@ data class Look(
     val iconStyle: IconStyle = IconStyle.Lines,
     val iconBackground: Boolean = false,
     val iconShape: IconShape = IconShape.Rounded,
-    val iconSize: Int = 42,
     val showLabels: Boolean = true,
     val clockStyle: ClockStyle = ClockStyle.Digital,
     val drawerStyle: DrawerStyle = DrawerStyle.Card,
     val rainbowDrawers: Boolean = false,
-    val drawerPosition: DrawerPosition = DrawerPosition.Top,
+    val drawerPosition: DrawerPosition = DrawerPosition.Bottom,
     val drawerSide: DrawerSide = DrawerSide.Left,
     val corners: Int = 20,
     val gap: Int = 3,
@@ -32,7 +31,7 @@ data class Look(
 )
 
 fun Settings.look(name: String) = Look(
-    name, theme, accent, customAccent, backdrop, font, textScale, iconStyle, iconBackground, iconShape, iconSize, showLabels,
+    name, theme, accent, customAccent, backdrop, font, textScale, iconStyle, iconBackground, iconShape, showLabels,
     clockStyle, drawerStyle, rainbowDrawers, drawerPosition, drawerSide, corners, gap, cardOpacity, drawerIconBackground,
 )
 
@@ -46,7 +45,6 @@ fun Settings.wearing(look: Look) = copy(
     iconStyle = look.iconStyle,
     iconBackground = look.iconBackground,
     iconShape = look.iconShape,
-    iconSize = look.iconSize.coerceIn(ICON_SIZES),
     showLabels = look.showLabels,
     clockStyle = look.clockStyle,
     drawerStyle = look.drawerStyle,

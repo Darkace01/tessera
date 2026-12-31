@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.provider.AlarmClock
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -59,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -68,6 +70,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -75,15 +78,21 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -93,12 +102,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tessera.launcher.data.CARD_COLUMNS
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.Glyph
 import dev.tessera.launcher.data.LauncherState
+import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.TaskItem
 import dev.tessera.launcher.data.WeatherDesign
@@ -116,14 +127,17 @@ import dev.tessera.launcher.ui.Overlay
 import dev.tessera.launcher.ui.currentLocale
 import dev.tessera.launcher.ui.feeds.FeedCard
 import dev.tessera.launcher.ui.motion.GlyphIcon
+import dev.tessera.launcher.ui.motion.LocalMotion
 import dev.tessera.launcher.ui.motion.LocalPaneActive
 import dev.tessera.launcher.ui.motion.Swap
+import dev.tessera.launcher.ui.motion.Unfold
 import dev.tessera.launcher.ui.motion.appear
 import dev.tessera.launcher.ui.motion.glide
+import dev.tessera.launcher.ui.motion.lively
 import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.motion.rise
 import dev.tessera.launcher.ui.motion.smoothSize
-import dev.tessera.launcher.ui.settings.ReorderList
+import dev.tessera.launcher.ui.settings.moved
 import dev.tessera.launcher.ui.tiles.WeekChart
 import dev.tessera.launcher.ui.touch.FilledIconButton
 import dev.tessera.launcher.ui.touch.IconButton
@@ -177,45 +191,93 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
     BackHandler(resizing != null) { resizing = null }
     val initial = remember { state.cards.mapTo(HashSet()) { it.id } }
 
+    var order by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(state.cards.map { it.id }) { order = null }
+    val shown = remember(state.cards, order) { order?.let { ids -> state.cards.sortedBy { card -> ids.indexOf(card.id).let { if (it < 0) Int.MAX_VALUE else it } } } ?: state.cards }
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val drag = remember(scroll) { CardDragState(scroll, scope) }
+    drag.still = LocalMotion.current == Motion.Off
+    drag.ids = shown.map { it.id }
+    drag.onLift = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+    drag.onMove = { from, to ->
+        order = drag.ids.moved(from, to).also { drag.ids = it }
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    }
+    drag.onSettle = {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        order?.let { ids -> actions.edit { it.orderCards(ids) } }
+    }
+    LaunchedEffect(drag.dragging) {
+        val top = with(density) { contentPadding.calculateTopPadding().toPx() }
+        val bottom = with(density) { contentPadding.calculateBottomPadding().toPx() }
+        val step = with(density) { 10.dp.toPx() }
+        while (drag.dragging) {
+            drag.scrollNearEdge(top, bottom, step)
+            delay(16)
+        }
+    }
+
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
+        modifier.fillMaxSize().cardDrag(drag).verticalScroll(scroll).padding(contentPadding),
         Arrangement.spacedBy(10.dp),
     ) {
-        if (editing) {
-            ReorderList(
-                remember(state.cards) { state.cards.map { it.id to it.title } },
-                { ids -> actions.edit { it.orderCards(ids) } },
-                trailing = { id ->
-                    val card = state.cards.firstOrNull { it.id == id }
-                    if (card is Card.Widget) IconButton({
-                        editing = false
-                        resizing = id
-                    }) { Icon(Icons.Rounded.AspectRatio, "Resize ${card.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    IconButton({
-                        if (card is Card.Widget) graph.widgets.delete(card.appWidgetId)
-                        actions.edit { s -> s.copy(cards = s.cards.filterNot { it.id == id }) }
-                    }) { Icon(Icons.Rounded.Close, "Remove ${card?.title}", tint = MaterialTheme.colorScheme.error) }
-                },
-            )
-        } else CompositionLocalProvider(LocalCardHold provides { editing = true }) { BoxWithConstraints {
+        Unfold(editing) { Quiet("Hold a card, then drag it to where you want it.", Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+        BoxWithConstraints {
             val total = maxWidth
-            FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(GAP), Arrangement.spacedBy(10.dp)) {
-                state.cards.forEachIndexed { index, card ->
+            FlowRow(Modifier.fillMaxWidth().cardBoard(drag), Arrangement.spacedBy(GAP), Arrangement.spacedBy(10.dp)) {
+                shown.forEachIndexed { index, card ->
                     key(card.id) {
                         val active = resizing == card.id
+                        val held = drag.held == card.id
                         var columns by remember(card) { mutableIntStateOf((card as? Card.Widget)?.columns ?: CARD_COLUMNS) }
                         val fresh = remember { card.id !in initial }
-                        Column(Modifier.glide(!active).appear(if (fresh) 0 else index.coerceAtMost(6) * 45).width(cardWidth(total, columns))) {
-                            if (card is Card.Widget) {
-                                WidgetCard(card, active, cardWidth(total, 1) + GAP, columns, { columns = it }) { resizing = card.id }
-                            } else {
-                                CardContent(card, state, now, openNote, onOpen)
+                        val lift by animateFloatAsState(if (held && drag.dragging) 1.03f else if (editing) 0.97f else 1f, lively(), label = "lift")
+                        DisposableEffect(card.id) { onDispose { drag.forget(card.id) } }
+                        CompositionLocalProvider(LocalCardHold provides {
+                            editing = true
+                            drag.arm(card.id)
+                        }) {
+                            Box(
+                                Modifier.zIndex(if (held) 1f else 0f).cardSlot(drag, card.id).glide(!active && !held).appear(if (fresh) 0 else index.coerceAtMost(6) * 45)
+                                    .graphicsLayer {
+                                        scaleX = lift
+                                        scaleY = lift
+                                    }.width(cardWidth(total, columns)),
+                            ) {
+                                if (card is Card.Widget) {
+                                    WidgetCard(card, active, cardWidth(total, 1) + GAP, columns, { columns = it }) { resizing = card.id }
+                                } else {
+                                    CardContent(card, state, now, openNote, onOpen)
+                                }
+                                if (editing) CardCover(
+                                    card, held,
+                                    onHold = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        drag.arm(card.id)
+                                    },
+                                    onResize = {
+                                        editing = false
+                                        resizing = card.id
+                                    },
+                                    onRemove = {
+                                        if (card is Card.Widget) graph.widgets.delete(card.appWidgetId)
+                                        actions.edit { s -> s.copy(cards = s.cards.filterNot { it.id == card.id }) }
+                                    },
+                                    onShift = { by ->
+                                        val ids = shown.map { it.id }
+                                        actions.edit { it.orderCards(ids.moved(index, index + by)) }
+                                    },
+                                    modifier = Modifier.matchParentSize(),
+                                )
                             }
                         }
                     }
                 }
             }
-        } }
+        }
         if (resizing != null) TextButton({ resizing = null }, Modifier.align(Alignment.CenterHorizontally)) { Text("Finish resizing") }
         Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             TextButton({ adding = true }) {
@@ -229,6 +291,37 @@ fun CardsPane(state: LauncherState, contentPadding: PaddingValues, openNote: Str
         }
     }
     if (adding) AddCardSheet(state, onDismiss = { adding = false })
+}
+
+@Composable
+private fun CardCover(card: Card, held: Boolean, onHold: () -> Unit, onResize: () -> Unit, onRemove: () -> Unit, onShift: (Int) -> Unit, modifier: Modifier) {
+    val hold by rememberUpdatedState(onHold)
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .background(colors.background.copy(alpha = if (held) 0f else 0.45f), MaterialTheme.shapes.large)
+            .border(if (held) 2.dp else 1.dp, if (held) colors.primary else colors.outlineVariant, MaterialTheme.shapes.large)
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }) }
+            .semantics {
+                contentDescription = "Move ${card.title}"
+                customActions = listOf(-1 to "Move up", 1 to "Move down").map { (by, label) ->
+                    CustomAccessibilityAction(label) {
+                        onShift(by)
+                        true
+                    }
+                }
+            },
+    ) {
+        Row(Modifier.align(Alignment.TopEnd)) {
+            if (card is Card.Widget) CoverButton(Icons.Rounded.AspectRatio, "Resize ${card.title}", colors.surfaceContainerHighest, colors.onSurface, onResize)
+            CoverButton(Icons.Rounded.Close, "Remove ${card.title}", colors.error, colors.onError, onRemove)
+        }
+    }
+}
+
+@Composable
+private fun CoverButton(icon: ImageVector, label: String, back: Color, ink: Color, onClick: () -> Unit) {
+    IconButton(onClick, Modifier.size(40.dp)) { Icon(icon, label, Modifier.size(26.dp).background(back, CircleShape).padding(5.dp), tint = ink) }
 }
 
 val Card.title: String

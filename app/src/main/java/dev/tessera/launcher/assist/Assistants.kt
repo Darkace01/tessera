@@ -48,4 +48,4 @@ class Assistants(private val context: Context) {
     }
 }
 
-fun List<Assistant>.pick(chosen: String?): Assistant? = firstOrNull { it.packageName == chosen } ?: firstOrNull { it.isDefault } ?: firstOrNull()
+fun List<Assistant>.preferred(): Assistant? = firstOrNull { it.isDefault } ?: firstOrNull()

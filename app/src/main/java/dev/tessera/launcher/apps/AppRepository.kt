@@ -1,5 +1,6 @@
 package dev.tessera.launcher.apps
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -129,9 +130,17 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
         return packages.filterNotNull().distinct().mapNotNull { name -> list.firstOrNull { it.packageName == name && !it.isWork }?.key }
     }
 
-    fun launch(entry: AppEntry, bounds: Rect?, options: Bundle?): Boolean = runCatching {
-        launcherApps.startMainActivity(entry.component, entry.user(), bounds, options)
-    }.isSuccess
+    fun launch(entry: AppEntry, bounds: Rect?, options: Bundle?, host: Activity? = null, quiet: Boolean = false): Boolean {
+        val direct = host?.takeIf { entry.user() == Process.myUserHandle() }
+        if (direct != null && runCatching { direct.startActivity(openIntent(entry, bounds, quiet), options) }.isSuccess) return true
+        return runCatching { launcherApps.startMainActivity(entry.component, entry.user(), bounds, options) }.isSuccess
+    }
+
+    private fun openIntent(entry: AppEntry, bounds: Rect?, quiet: Boolean) = Intent(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_LAUNCHER)
+        .setComponent(entry.component)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or if (quiet) Intent.FLAG_ACTIVITY_NO_ANIMATION else 0)
+        .apply { sourceBounds = bounds }
 
     fun showInfo(entry: AppEntry) {
         runCatching { launcherApps.startAppDetailsActivity(entry.component, entry.user(), null, null) }

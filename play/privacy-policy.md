@@ -16,7 +16,7 @@ Each of these is optional and used only if you allow it.
 | Contacts | Results when you search |
 | Accessibility service | Notices which app comes to the front to apply locks, limits and focus. Turns off the screen or opens the notification shade when you use those gestures. It can't read your screen |
 
-Your drawers, cards, notes, tasks, feeds, saved articles, background photos, game scores, recent assistant questions and settings are saved in the app. If Android backup is on, they may be included in your encrypted device backup. A backup file you save yourself is plain text.
+Your drawers, cards, notes, tasks, feeds, saved articles, background photos, game scores and settings are saved in the app. If Android backup is on, they may be included in your encrypted device backup. A backup file you save yourself is plain text.
 
 ## What leaves your device
 
@@ -24,7 +24,7 @@ Your drawers, cards, notes, tasks, feeds, saved articles, background photos, gam
 - **Place names.** Android's own geocoder turns your rough position into a town name. On most devices, Google provides it.
 - **News feeds.** If you add feeds, Tessera fetches them and their pictures directly from the sites that host them. Those sites see your IP address, as they would in a browser. Your list of feeds isn't sent anywhere.
 - **Replies.** Messages you send, and the auto-reply if you turn it on, go through the chat app they belong to.
-- **Assistant questions.** What you ask in the Assistant tab goes to the assistant app you chose there. Your last 12 questions are kept on your device until you clear them.
+- **Assistant questions.** If you tap Ask in search, what you typed goes to your phone's assistant app. Tessera doesn't keep it.
 - **Web and store searches** open in your browser, search app or app store.
 
 ## Your choices

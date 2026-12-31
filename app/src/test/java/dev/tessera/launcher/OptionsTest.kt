@@ -11,6 +11,7 @@ import dev.tessera.launcher.data.LauncherJson
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Look
 import dev.tessera.launcher.data.Settings
+import dev.tessera.launcher.data.SwipeDownAction
 import dev.tessera.launcher.data.TileCell
 import dev.tessera.launcher.data.TileSize
 import dev.tessera.launcher.data.addFeed
@@ -90,9 +91,22 @@ class OptionsTest {
     }
 
     @Test
+    fun changingTheLookKeepsTheIconSize() {
+        readyLooks.forEach { look -> assertEquals(64, Settings(iconSize = 64).wearing(look).iconSize) }
+        assertEquals(Look("Old"), readLook("""{"name":"Old","iconSize":90}"""))
+    }
+
+    @Test
+    fun eachSideHasItsOwnSwipeDown() {
+        val state = LauncherJson.decodeFromString(LauncherState.serializer(), """{"settings":{"swipeDown":"Nothing"}}""")
+        assertEquals(SwipeDownAction.Notifications, state.settings.pullDown(left = true))
+        assertEquals(SwipeDownAction.Nothing, state.settings.pullDown(left = false))
+        assertEquals(SwipeDownAction.Search, Settings().pullDown(left = false))
+    }
+
+    @Test
     fun sharedLooksCannotBreakTheScreen() {
-        val worn = Settings().wearing(Look("x", iconSize = 9_000, corners = -5, gap = 400, cardOpacity = 0f, textScale = 40f, accent = 99))
-        assertEquals(112, worn.iconSize)
+        val worn = Settings().wearing(Look("x", corners = -5, gap = 400, cardOpacity = 0f, textScale = 40f, accent = 99))
         assertEquals(0, worn.corners)
         assertEquals(16, worn.gap)
         assertEquals(0.2f, worn.cardOpacity)

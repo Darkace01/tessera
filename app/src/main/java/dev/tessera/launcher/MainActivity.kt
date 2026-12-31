@@ -55,7 +55,7 @@ import dev.tessera.launcher.assist.Assistant
 import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.LauncherState
-import dev.tessera.launcher.data.recordAsk
+import dev.tessera.launcher.data.Motion
 import dev.tessera.launcher.data.recordLaunch
 import dev.tessera.launcher.guard.GuardActivity
 import dev.tessera.launcher.guard.Verdict
@@ -68,17 +68,23 @@ import dev.tessera.launcher.ui.LocalAppGlyphs
 import dev.tessera.launcher.ui.LocalCardOpacity
 import dev.tessera.launcher.ui.LocalIconLook
 import dev.tessera.launcher.ui.LocalWallpaperVisible
+import dev.tessera.launcher.ui.OPENING_LIMIT
+import dev.tessera.launcher.ui.Opening
+import dev.tessera.launcher.ui.OpeningApp
 import dev.tessera.launcher.ui.theme.TesseraTheme
 import dev.tessera.launcher.ui.theme.isDark
 import java.time.LocalTime
 import java.util.UUID
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : FragmentActivity(), Actions {
     private val homePresses = MutableSharedFlow<Unit>(0, 1, BufferOverflow.DROP_OLDEST)
     private val snackbar = SnackbarHostState()
+    private var opening by mutableStateOf<Opening?>(null)
     private var hinge by mutableStateOf<Hinge?>(null)
     private var pendingWidget: Int? = null
     private var wallpaperWindow = false
@@ -131,6 +137,7 @@ class MainActivity : FragmentActivity(), Actions {
                 CompositionLocalProvider(LocalActions provides actions, LocalWallpaperVisible provides (wallpaper || photo != null), LocalCardOpacity provides current.settings.cardOpacity, LocalAppGlyphs provides current.glyphs, LocalIconLook provides look) {
                     photo?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().blur(current.settings.backdropBlur.dp), contentScale = ContentScale.Crop) }
                     Home(current, hinge, homePresses, snackbar)
+                    OpeningApp({ opening }, current.settings)
                 }
             }
         }
@@ -154,6 +161,7 @@ class MainActivity : FragmentActivity(), Actions {
 
     override fun onStop() {
         super.onStop()
+        opening = null
         graph.widgets.stopListening()
     }
 
@@ -196,20 +204,29 @@ class MainActivity : FragmentActivity(), Actions {
     }
 
     override fun launch(entry: AppEntry, bounds: Rect?) {
+        if (opening != null) return
         lifecycleScope.launch {
             val verdict = graph.guard.check(entry.packageName)
             if (verdict != Verdict.Allow) {
                 GuardActivity.show(this@MainActivity, entry.packageName, verdict, entry.key)
                 return@launch
             }
+            val grows = bounds != null && !entry.isWork && graph.store.current().settings.motion != Motion.Off
+            val mine = if (grows && opening == null) Opening(entry, bounds) else null
+            if (mine != null) {
+                opening = mine
+                withTimeoutOrNull(OPENING_LIMIT) { mine.covered.await() }
+            }
             val source = bounds?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
-            val options = source?.let { ActivityOptions.makeClipRevealAnimation(window.decorView, it.left, it.top, it.width(), it.height()).toBundle() }
-            if (graph.apps.launch(entry, source, options)) {
+            val options = source?.takeIf { mine == null }?.let { ActivityOptions.makeScaleUpAnimation(window.decorView, it.left, it.top, it.width(), it.height()).toBundle() }
+            if (graph.apps.launch(entry, source, options, this@MainActivity, quiet = mine != null)) {
                 edit { it.recordLaunch(entry.key, LocalTime.now().hour) }
+                if (mine != null) delay(OPENING_LIMIT)
             } else {
                 message("Couldn't open ${entry.label}")
                 graph.apps.refresh()
             }
+            if (opening === mine) opening = null
         }
     }
 
@@ -269,20 +286,12 @@ class MainActivity : FragmentActivity(), Actions {
     }
 
     override fun ask(assistant: Assistant, question: String) {
-        edit { it.recordAsk(question) }
         guarded(assistant.packageName) {
             if (assistant.takesText && open(graph.assistants.textIntent(assistant.packageName, question))) return@guarded
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Question", question))
             val opened = graph.assistants.openIntent(assistant.packageName)?.let(::open) ?: showAssist(null)
             message(if (opened) "Question copied. Paste it in ${assistant.label}." else "Couldn't open ${assistant.label}. Your question is copied.")
         }
-    }
-
-    override fun talk(assistant: Assistant) = guarded(assistant.packageName) {
-        val assist = Intent(Intent.ACTION_ASSIST).setPackage(assistant.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (assistant.isDefault && (runCatching { startActivity(assist) }.isSuccess || showAssist(null))) return@guarded
-        val opened = graph.assistants.openIntent(assistant.packageName)?.let(::open) == true
-        if (!opened) message("Couldn't open ${assistant.label}")
     }
 
     private fun guarded(name: String, action: () -> Unit) {

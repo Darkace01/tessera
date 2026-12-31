@@ -3,13 +3,17 @@ package dev.tessera.launcher.ui.cards
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,12 +96,12 @@ private val pips = mapOf(
 fun DiceCard() {
     var one by rememberSaveable { mutableIntStateOf(5) }
     var two by rememberSaveable { mutableIntStateOf(2) }
-    var coin by rememberSaveable { mutableIntStateOf(-1) }
+    var coin by rememberSaveable { mutableIntStateOf(0) }
     val turn = remember { Animatable(0f) }
+    val flip = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val still = LocalMotion.current == Motion.Off
     fun roll() {
-        coin = -1
         one = Random.nextInt(1, 7)
         two = Random.nextInt(1, 7)
         if (!still) scope.launch {
@@ -105,15 +109,30 @@ fun DiceCard() {
             turn.animateTo(0f, tween(550))
         }
     }
-    CardSurface {
-        Text("Dice and coin", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            listOf(one, two).forEach { value -> Die(value, Modifier.graphicsLayer { rotationZ = turn.value }) }
-            Text(if (coin < 0) "${one + two}" else if (coin == 0) "Heads" else "Tails", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+    fun toss() {
+        coin = Random.nextInt(2)
+        if (!still) scope.launch {
+            flip.snapTo(-720f)
+            flip.animateTo(0f, tween(650))
         }
-        Row {
-            TextButton(::roll) { Text("Roll dice") }
-            TextButton({ coin = Random.nextInt(2) }) { Text("Flip a coin") }
+    }
+    CardSurface {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Dice and coin", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("${one + two}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            listOf(one, two).forEach { value ->
+                Die(value, Modifier.weight(1f).graphicsLayer { rotationZ = turn.value }.clip(RoundedCornerShape(22)).clickable(onClickLabel = "Roll dice", onClick = ::roll))
+            }
+            Coin(coin == 0, Modifier.weight(1f).graphicsLayer {
+                rotationY = flip.value
+                cameraDistance = 16 * density
+            }.clip(CircleShape).clickable(onClickLabel = "Flip the coin", onClick = ::toss))
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+            TextButton(::roll, Modifier.weight(2f)) { Text("Roll dice") }
+            TextButton(::toss, Modifier.weight(1f)) { Text("Flip coin", maxLines = 1) }
         }
     }
 }
@@ -121,10 +140,18 @@ fun DiceCard() {
 @Composable
 private fun Die(value: Int, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    Canvas(modifier.size(56.dp).semantics { contentDescription = "$value" }) {
+    Canvas(modifier.aspectRatio(1f).semantics { contentDescription = "$value" }) {
         drawRoundRect(colors.surfaceContainerHighest, cornerRadius = CornerRadius(size.width * 0.22f))
         pips.getValue(value).forEach { spot ->
             drawCircle(colors.onSurface, size.width * 0.085f, Offset(size.width * (0.25f + 0.25f * (spot % 3)), size.height * (0.25f + 0.25f * (spot / 3))))
         }
+    }
+}
+
+@Composable
+private fun Coin(heads: Boolean, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.aspectRatio(1f).background(colors.primaryContainer).padding(6.dp).border(2.dp, colors.primary, CircleShape), Alignment.Center) {
+        Text(if (heads) "Heads" else "Tails", style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer, maxLines = 1)
     }
 }

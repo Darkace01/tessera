@@ -190,7 +190,7 @@ fun LauncherState.launchScore(key: String, hour: Int): Int {
 
 fun LauncherState.suggestions(installed: List<AppEntry>, hour: Int, limit: Int): List<AppEntry> =
     installed.asSequence()
-        .filter { it.key !in hiddenKeys }
+        .filter { it.key !in hiddenKeys && (settings.suggestDocked || it.key !in favourites) }
         .map { it to launchScore(it.key, hour) }
         .filter { it.second > 0 }
         .sortedByDescending { it.second }
@@ -208,7 +208,6 @@ fun LauncherState.withoutDeviceBindings(): LauncherState = copy(
     focus = focus.idle(),
     timer = TimerState(),
     shortcuts = emptyList(),
-    asked = emptyList(),
 )
 
 fun LauncherState.restore(backup: LauncherState): LauncherState = backup.copy(
@@ -219,12 +218,8 @@ fun LauncherState.restore(backup: LauncherState): LauncherState = backup.copy(
     timer = timer,
     shortcuts = shortcuts,
     setupSeen = setupSeen,
-    asked = asked,
+    touring = touring,
     scores = (backup.scores.keys + scores.keys).associateWith { maxOf(backup.scores[it] ?: 0, scores[it] ?: 0) },
 )
-
-const val ASKED_LIMIT = 12
-
-fun LauncherState.recordAsk(question: String): LauncherState = copy(asked = (listOf(question) + (asked - question)).take(ASKED_LIMIT))
 
 fun LauncherState.recordScore(game: String, score: Int): LauncherState = if (score <= (scores[game] ?: 0)) this else copy(scores = scores + (game to score))

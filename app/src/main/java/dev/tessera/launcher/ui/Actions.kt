@@ -19,7 +19,6 @@ interface Actions {
     fun isDefault(): Boolean
     fun message(text: String)
     fun ask(assistant: Assistant, question: String)
-    fun talk(assistant: Assistant)
 }
 
 val LocalWallpaperVisible = staticCompositionLocalOf { false }
@@ -27,4 +26,4 @@ val LocalCardOpacity = staticCompositionLocalOf { 0.94f }
 
 val LocalActions = staticCompositionLocalOf<Actions> { error("Actions missing") }
 
-enum class Overlay { None, Search, Settings, Focus, Hidden, Dock, All, Usage, Note, Setup, Games, News }
+enum class Overlay { None, Search, Settings, Focus, Hidden, Dock, All, Usage, Note, Setup, Games, News, Drawer }
