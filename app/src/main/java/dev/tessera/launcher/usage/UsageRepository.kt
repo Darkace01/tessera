@@ -14,8 +14,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
+import android.app.usage.StorageStatsManager
+import android.os.storage.StorageManager
 
 data class DayUsage(val date: LocalDate, val millis: Long)
+
+data class AppStats(val opens: Int, val bytes: Long?)
+
+fun countOpens(sequence: List<String>, packageName: String): Int = sequence.indices.count { sequence[it] == packageName && (it == 0 || sequence[it - 1] != packageName) }
 
 class UsageRepository(private val context: Context, private val scope: CoroutineScope) {
     private val manager = context.getSystemService(UsageStatsManager::class.java)
@@ -51,6 +57,27 @@ class UsageRepository(private val context: Context, private val scope: Coroutine
             val usage = measure(date)
             DayUsage(date, if (packageName == null) usage.values.sum() else usage[packageName] ?: 0)
         }
+    }
+
+    suspend fun stats(packageName: String): AppStats? = withContext(Dispatchers.IO) {
+        if (!allowed()) return@withContext null
+        val now = System.currentTimeMillis()
+        val names = ArrayList<String>()
+        runCatching {
+            val source = manager.queryEvents(now - 7 * 86_400_000L, now)
+            val event = UsageEvents.Event()
+            while (source.hasNextEvent()) {
+                source.getNextEvent(event)
+                when (event.eventType) {
+                    RESUMED -> names += event.packageName
+                    SCREEN_NON_INTERACTIVE, SHUTDOWN -> names += SCREEN_OFF
+                }
+            }
+        }
+        val bytes = runCatching {
+            context.getSystemService(StorageStatsManager::class.java).queryStatsForPackage(StorageManager.UUID_DEFAULT, packageName, Process.myUserHandle()).run { appBytes + dataBytes }
+        }.getOrNull()
+        AppStats(countOpens(names, packageName), bytes)
     }
 
     private fun measure(date: LocalDate): Map<String, Long> {

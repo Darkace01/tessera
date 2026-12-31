@@ -4,14 +4,12 @@ import android.Manifest
 import android.content.Intent
 import android.graphics.Bitmap
 import android.provider.AlarmClock
-import android.provider.CalendarContract
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -25,10 +23,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -103,13 +99,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.tessera.launcher.calendar.CalendarEvent
 import dev.tessera.launcher.data.CARD_COLUMNS
 import dev.tessera.launcher.data.Card
 import dev.tessera.launcher.data.Glyph
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Settings
 import dev.tessera.launcher.data.TaskItem
+import dev.tessera.launcher.data.WeatherDesign
 import dev.tessera.launcher.data.orderCards
 import dev.tessera.launcher.data.updateCard
 import dev.tessera.launcher.data.weatherGlyph
@@ -118,9 +114,11 @@ import dev.tessera.launcher.media.MediaButton
 import dev.tessera.launcher.media.NowPlaying
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.LocalCardOpacity
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.Overlay
 import dev.tessera.launcher.ui.currentLocale
+import dev.tessera.launcher.ui.feeds.FeedCard
 import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.ui.motion.LocalPaneActive
 import dev.tessera.launcher.ui.motion.Swap
@@ -145,7 +143,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
 import java.time.temporal.ChronoUnit
-import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -248,6 +245,7 @@ val Card.title: String
         is Card.Tasks -> "Tasks"
         is Card.Countdown -> title
         is Card.Arcade -> "Arcade"
+        is Card.News -> "News"
         is Card.Year -> "Year in dots"
         is Card.Dice -> "Dice and coin"
         is Card.Widget -> "Widget"
@@ -261,8 +259,8 @@ private fun cardWidth(total: Dp, columns: Int): Dp = if (columns >= CARD_COLUMNS
 private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: String?, onOpen: (Overlay, String?) -> Unit) {
     when (card) {
         is Card.Clock -> ClockCard(state.settings, now) { onOpen(Overlay.Settings, null) }
-        is Card.Weather -> WeatherCard(state, now)
-        is Card.Calendar -> CalendarCard(now)
+        is Card.Weather -> WeatherCard(card, state, now)
+        is Card.Calendar -> CalendarCard(card, now)
         is Card.Media -> MediaCard()
         is Card.ScreenTime -> ScreenTimeCard(state) { onOpen(Overlay.Usage, null) }
         is Card.Note -> NoteCard(card, openNote == card.id) { onOpen(Overlay.Note, card.id) }
@@ -274,6 +272,7 @@ private fun CardContent(card: Card, state: LauncherState, now: Long, openNote: S
         is Card.Habits -> HabitsCard(card, now)
         is Card.Breathe -> BreatheCard()
         is Card.Battery -> BatteryCard(state.settings.fahrenheit)
+        is Card.News -> FeedCard(state) { onOpen(Overlay.News, null) }
         is Card.Arcade -> ArcadeCard { onOpen(Overlay.Games, it.name) }
         is Card.Year -> YearCard(now)
         is Card.Dice -> DiceCard()
@@ -292,7 +291,7 @@ internal fun CardSurface(onClick: (() -> Unit)? = null, content: @Composable Col
             if (onClick != null) Modifier.combinedClickable(source, LocalIndication.current, onLongClickLabel = "Rearrange cards", onLongClick = { hold() }, onClick = onClick)
             else Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }) },
         ),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.94f else 1f),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) LocalCardOpacity.current else 1f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.large,
     ) {
@@ -323,11 +322,12 @@ private fun ClockCard(settings: Settings, now: Long, onSettings: () -> Unit) {
 private const val NEARBY = 0.05
 
 @Composable
-private fun WeatherCard(state: LauncherState, now: Long) {
+private fun WeatherCard(card: Card.Weather, state: LauncherState, now: Long) {
     val graph = LocalContext.current.graph
     val place = state.settings.place
     val locale = currentLocale()
     var choosing by rememberSaveable { mutableStateOf(false) }
+    var tuning by rememberSaveable { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var allowed by remember { mutableStateOf(graph.location.allowed()) }
     val actions = LocalActions.current
@@ -362,6 +362,16 @@ private fun WeatherCard(state: LauncherState, now: Long) {
                 Quiet(problem ?: "Loading forecast")
             }
             else -> {
+                val town = (place ?: current.place).name.substringBefore(',')
+                val full = uses24Hours(state.settings)
+                CardTitle("Weather", { tuning = true })
+                if (card.design != WeatherDesign.Detailed) {
+                    MinimalWeather(current, town, isNight(LocalTime.now().hour), ::degrees)
+                    if (card.design == WeatherDesign.Graph) WeatherGraph(remember(current, now / 60_000) { current.nextHours(now, 25) }, full, ::degrees)
+                    problem?.let { Quiet(it) }
+                    Text("Weather data by Open-Meteo.com", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    return@CardSurface
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     GlyphIcon(weatherGlyph(current.code, isNight(LocalTime.now().hour)), 52.dp, MaterialTheme.colorScheme.primary, repeatAfter = 1_200)
                     Text(degrees(current.temperature), fontSize = 40.sp, fontWeight = FontWeight.Light)
@@ -395,6 +405,7 @@ private fun WeatherCard(state: LauncherState, now: Long) {
             }
         }
     }
+    if (tuning) WeatherSheet(card, { choosing = true }) { tuning = false }
     if (choosing) PlaceDialog(state.settings, onDismiss = { choosing = false })
 }
 
@@ -411,53 +422,6 @@ private fun HourRow(hours: List<HourForecast>, settings: Settings, degrees: (Dou
                 GlyphIcon(weatherGlyph(hour.code, isNight(clock)), 24.dp, MaterialTheme.colorScheme.primary, wait = index * 90)
                 Text(degrees(hour.temperature), style = MaterialTheme.typography.bodyMedium)
             }
-        }
-    }
-}
-
-@Composable
-private fun CalendarCard(now: Long) {
-    val graph = LocalContext.current.graph
-    val actions = LocalActions.current
-    var allowed by remember { mutableStateOf(graph.calendar.allowed()) }
-    LifecycleResumeEffect(Unit) {
-        allowed = graph.calendar.allowed()
-        onPauseOrDispose {}
-    }
-    val events by produceState(emptyList<CalendarEvent>(), allowed, now / 60_000) { value = graph.calendar.upcoming() }
-    val openCalendar = {
-        actions.open(Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath("$now").build()))
-        Unit
-    }
-    CardSurface(onClick = if (allowed) openCalendar else ({ actions.requestPermission(Manifest.permission.READ_CALENDAR) })) {
-        Text("Calendar", style = MaterialTheme.typography.titleMedium)
-        when {
-            !allowed -> Quiet("Tap to show your next events here.")
-            events.isEmpty() -> Quiet("Nothing in the next seven days.")
-            else -> events.forEach { event -> EventRow(event) { actions.open(Intent(Intent.ACTION_VIEW, event.uri)) } }
-        }
-    }
-}
-
-@Composable
-private fun EventRow(event: CalendarEvent, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val today = LocalDate.now()
-    val locale = currentLocale()
-    val day = when (event.date) {
-        today -> "Today"
-        today.plusDays(1) -> "Tomorrow"
-        else -> if (event.date.isBefore(today)) "Now" else event.date.dayOfWeek.getDisplayName(DateTextStyle.FULL, locale)
-    }
-    val time = if (event.allDay) "all day" else DateFormat.getTimeFormat(context).format(Date(event.begin))
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).height(IntrinsicSize.Min).padding(vertical = 4.dp),
-        Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary, CircleShape))
-        Column {
-            Text(event.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Quiet(listOf("$day, $time", event.location).filter { it.isNotBlank() }.joinToString(" at "))
         }
     }
 }

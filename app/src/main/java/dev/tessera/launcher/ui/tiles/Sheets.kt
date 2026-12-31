@@ -1,6 +1,7 @@
 package dev.tessera.launcher.ui.tiles
 
 import android.content.pm.ShortcutInfo
+import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
@@ -60,6 +63,7 @@ import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Mark
 import dev.tessera.launcher.data.MarkStyle
 import dev.tessera.launcher.data.PinnedShortcut
+import dev.tessera.launcher.data.TileSize
 import dev.tessera.launcher.data.addFavourite
 import dev.tessera.launcher.data.deleteDrawer
 import dev.tessera.launcher.data.moveApp
@@ -79,6 +83,7 @@ import dev.tessera.launcher.ui.currentLocale
 import dev.tessera.launcher.ui.motion.GlyphIcon
 import dev.tessera.launcher.ui.motion.Unfold
 import dev.tessera.launcher.ui.motion.rise
+import dev.tessera.launcher.usage.AppStats
 import dev.tessera.launcher.usage.DayUsage
 import dev.tessera.launcher.usage.formatDuration
 import java.time.format.TextStyle
@@ -102,6 +107,8 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
     var renaming by remember { mutableStateOf(false) }
     var drawing by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
+    var sizing by remember { mutableStateOf(false) }
+    val stats by produceState<AppStats?>(null, app.packageName) { value = graph.usage.stats(app.packageName) }
 
     val shortcuts by produceState(emptyList<ShortcutRow>(), app.key) {
         value = withContext(Dispatchers.IO) { graph.apps.shortcuts(app).map { ShortcutRow(it, graph.apps.shortcutIcon(it)?.render(72)) } }
@@ -126,6 +133,20 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
                 }
             }
             if (week.any { it.millis > 0 }) WeekChart(week, Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
+            stats?.let { found ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), Arrangement.spacedBy(24.dp)) {
+                    listOfNotNull(
+                        formatDuration(week.sumOf { it.millis }) to "this week",
+                        "${found.opens}" to "opened in 7 days",
+                        found.bytes?.let { Formatter.formatShortFileSize(context, it) to "storage" },
+                    ).forEach { (value, name) ->
+                        Column {
+                            Text(value, style = MaterialTheme.typography.titleMedium)
+                            Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
             shortcuts.forEach { row ->
                 ActionRow(
                     (row.info.shortLabel ?: row.info.longLabel ?: "").toString(),
@@ -153,6 +174,21 @@ fun AppSheet(app: AppEntry, state: LauncherState, onEditDock: () -> Unit, onDism
                 onClick = closing { actions.edit { if (favourite) it.removeFavourite(app.key) else it.addFavourite(app.key) } },
             )
             if (favourite) ActionRow("Edit dock", Icons.Rounded.Edit, onClick = closing(onEditDock))
+            val size = prefs?.size ?: TileSize.Normal
+            ActionRow("Tile size", Icons.Rounded.AspectRatio, size.title, onClick = { sizing = !sizing })
+            Unfold(sizing) {
+                Column {
+                    Text("Bigger tiles show a larger icon and what's new, such as messages, music or your next event.", Modifier.padding(horizontal = 14.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
+                        TileSize.entries.forEach { choice ->
+                            FilterChip(size == choice, { actions.edit { s -> s.updateApp(app.key) { it.copy(size = choice) } } }, { Text(choice.title) }, leadingIcon = {
+                                val ink = LocalContentColor.current
+                                Box(Modifier.size((choice.columns * 7).dp, (choice.rows * 7).dp).background(ink, RoundedCornerShape(2.dp)))
+                            })
+                        }
+                    }
+                }
+            }
             val mark = prefs?.mark
             ActionRow("Important app", Icons.Rounded.PriorityHigh, mark?.style?.title ?: "Off", onClick = { marking = !marking })
             Unfold(marking) {

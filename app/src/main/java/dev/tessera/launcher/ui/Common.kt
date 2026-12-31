@@ -75,17 +75,18 @@ data class IconLook(val background: Boolean = false, val shape: IconShape = Icon
 val LocalIconLook = compositionLocalOf { IconLook() }
 
 @Composable
-fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modifier: Modifier = Modifier) {
+fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modifier: Modifier = Modifier, tint: Color? = null) {
     val colors = MaterialTheme.colorScheme
     val look = LocalIconLook.current
     val glyph = LocalAppGlyphs.current[entry.key]
-    val mark = look.marks[entry.key]
+    val mark = if (tint != null) null else look.marks[entry.key]
     val markColour = mark?.let { accentColour(it.colour) ?: colors.primary }
     val filled = mark?.style == MarkStyle.Filled
     val flat = filled || glyph != null || style == IconStyle.Lines || style == IconStyle.Accent
-    val plate = filled || (look.background && flat)
+    val plate = filled || (tint == null && look.background && flat)
     val ink = when {
         filled && markColour != null -> inkOn(markColour)
+        tint != null -> tint
         style == IconStyle.Accent -> colors.primary
         else -> colors.onBackground
     }
@@ -118,12 +119,12 @@ fun AppIcon(entry: AppEntry, size: Dp, iconPack: String?, style: IconStyle, modi
         return
     }
     Box(frame.alpha(shown), Alignment.Center) {
-        val tint = when {
+        val filter = when {
             icon.isMask -> ColorFilter.tint(ink)
             style == IconStyle.Colour -> null
             else -> Greyscale
         }
-        Image(icon.bitmap, null, Modifier.size(size * (if (kind == IconKind.Full && mark == null) 0.94f else inner)).then(if (icon.square) Modifier.clip(shape) else Modifier), colorFilter = tint)
+        Image(icon.bitmap, null, Modifier.size(size * (if (kind == IconKind.Full && mark == null) 0.94f else inner)).then(if (icon.square) Modifier.clip(shape) else Modifier), colorFilter = filter)
         if (entry.isWork && !icon.badged) Icon(
             Icons.Rounded.Work,
             null,

@@ -12,12 +12,14 @@ import dev.tessera.launcher.apps.AppRepository
 import dev.tessera.launcher.apps.IconLoader
 import dev.tessera.launcher.assist.Assistants
 import dev.tessera.launcher.calendar.CalendarRepository
+import dev.tessera.launcher.data.Backdrops
 import dev.tessera.launcher.data.PinnedShortcut
 import dev.tessera.launcher.data.StateStore
 import dev.tessera.launcher.data.applySortRules
 import dev.tessera.launcher.data.reconcile
 import dev.tessera.launcher.data.seedDock
 import dev.tessera.launcher.data.togglePin
+import dev.tessera.launcher.feeds.FeedRepository
 import dev.tessera.launcher.guard.Guard
 import dev.tessera.launcher.media.MediaRepository
 import dev.tessera.launcher.notify.Alerts
@@ -67,6 +69,8 @@ class Graph(private val app: Application) {
     val location by lazy { LocationSource(app) }
     val weather by lazy { WeatherRepository(app) }
     val calendar by lazy { CalendarRepository(app) }
+    val feeds by lazy { FeedRepository(app) }
+    val backdrops by lazy { Backdrops(app) }
     val contacts by lazy { ContactsSource(app) }
 
     fun start() {

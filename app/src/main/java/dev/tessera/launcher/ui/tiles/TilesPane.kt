@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -105,6 +106,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,8 +114,10 @@ import dev.tessera.launcher.data.AppEntry
 import dev.tessera.launcher.data.Drawer
 import dev.tessera.launcher.data.DrawerPosition
 import dev.tessera.launcher.data.DrawerSide
+import dev.tessera.launcher.data.DrawerStyle
 import dev.tessera.launcher.data.LauncherState
 import dev.tessera.launcher.data.Settings
+import dev.tessera.launcher.data.TileSize
 import dev.tessera.launcher.data.addFavourite
 import dev.tessera.launcher.data.collapseAll
 import dev.tessera.launcher.data.moveApp
@@ -125,6 +129,7 @@ import dev.tessera.launcher.data.suggestions
 import dev.tessera.launcher.data.updateDrawer
 import dev.tessera.launcher.ui.AppIcon
 import dev.tessera.launcher.ui.LocalActions
+import dev.tessera.launcher.ui.LocalCardOpacity
 import dev.tessera.launcher.ui.LocalWallpaperVisible
 import dev.tessera.launcher.ui.cards.rememberMinute
 import dev.tessera.launcher.ui.motion.GlyphIcon
@@ -136,6 +141,7 @@ import dev.tessera.launcher.ui.motion.moving
 import dev.tessera.launcher.ui.motion.pressable
 import dev.tessera.launcher.ui.motion.wiggle
 import dev.tessera.launcher.ui.settings.moved
+import dev.tessera.launcher.ui.theme.inkOn
 import dev.tessera.launcher.usage.formatDuration
 import java.time.Instant
 import java.time.ZoneId
@@ -182,6 +188,8 @@ fun TilesPane(
     onGames: () -> Unit,
     onNewDrawer: () -> Unit,
     onAllApps: () -> Unit,
+    onNews: () -> Unit,
+    onSwipeUp: () -> Unit,
     onAddToDock: () -> Unit,
     dockEditing: Boolean,
     onDockEditing: (Boolean) -> Unit,
@@ -194,7 +202,7 @@ fun TilesPane(
     val settings = state.settings
     val drag = remember(grid) { TileDragState(grid) }
     val currentModel by rememberUpdatedState(model)
-    val showAll by rememberUpdatedState(onAllApps)
+    val showAll by rememberUpdatedState(onSwipeUp)
     val doubleTap by rememberUpdatedState(onDoubleTap)
     val openSettings by rememberUpdatedState(onSettings)
 
@@ -245,7 +253,7 @@ fun TilesPane(
         if (!closed) state.homeDrawers.forEach { if (it.collapsed) opened[it.id] = SystemClock.uptimeMillis() }
         actions.edit { it.collapseAll(closed) }
     }
-    val pullConnection = rememberPullConnection(grid, onAllApps) {
+    val pullConnection = rememberPullConnection(grid, onSwipeUp) {
         if (anyOpen && !focused) {
             haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
             collapse(true)
@@ -333,7 +341,7 @@ fun TilesPane(
                     val drawer = section.drawer
                     val header = TileRef(drawer.id, null)
                     item(key = header.id, span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                        DrawerHeader(
+                        CompositionLocalProvider(LocalDrawerHue provides if (settings.rainbowDrawers) place else null) { DrawerHeader(
                             section = section,
                             settings = settings,
                             used = section.apps.distinctBy { it.packageName }.sumOf { usage[it.packageName] ?: 0 },
@@ -354,9 +362,13 @@ fun TilesPane(
                                     }
                                 }
                             },
-                        )
+                        ) }
                     }
-                    if (!drawer.collapsed && lifted == null) {
+                    if (!drawer.collapsed && lifted == null && section.apps.any { (state.appPrefs[it.key]?.size ?: TileSize.Normal) != TileSize.Normal }) {
+                        item(key = "packed|${drawer.id}", span = { GridItemSpan(maxLineSpan) }, contentType = "packed") {
+                            PackedTiles(section, state, badges, usage, drag, columns, moving())
+                        }
+                    } else if (!drawer.collapsed && lifted == null) {
                         itemsIndexed(section.apps, key = { _, app -> TileRef(drawer.id, app.key).id }, contentType = { _, _ -> "tile" }) { index, app ->
                             val ref = TileRef(drawer.id, app.key)
                             Tile(
@@ -397,7 +409,7 @@ fun TilesPane(
                     if (editing) {
                         IconButton({ onDockEditing(false) }) { Icon(Icons.Rounded.Check, "Finish editing dock", tint = MaterialTheme.colorScheme.primary) }
                     } else {
-                        HomeMenu(focused, anyOpen, onSettings, onAllApps, { onDockEditing(true) }, onNewDrawer, onGames, onFocus, collapse)
+                        HomeMenu(focused, anyOpen, onSettings, onAllApps, { onDockEditing(true) }, onNewDrawer, onNews.takeIf { state.feeds.isNotEmpty() }, onGames, onFocus, collapse)
                     }
                 }
             }
@@ -491,7 +503,7 @@ private fun Dock(
     onRemove: (AppEntry) -> Unit,
     modifier: Modifier,
 ) {
-    val plain = remember(settings) { settings.copy(showLabels = false) }
+    val plain = remember(settings) { settings.copy(showLabels = false, iconSize = settings.dockIcon) }
     val targeted = drag.target?.section == FAVOURITES
     Box(
         modifier
@@ -544,6 +556,7 @@ private fun HomeMenu(
     onAllApps: () -> Unit,
     onEditDock: () -> Unit,
     onNewDrawer: () -> Unit,
+    onNews: (() -> Unit)?,
     onGames: () -> Unit,
     onFocus: () -> Unit,
     onCollapse: (Boolean) -> Unit,
@@ -570,6 +583,7 @@ private fun HomeMenu(
                 Entry("New drawer", Icons.Rounded.CreateNewFolder, onNewDrawer)
                 Entry(if (anyOpen) "Close all drawers" else "Open all drawers", if (anyOpen) Icons.Rounded.UnfoldLess else Icons.Rounded.UnfoldMore) { onCollapse(anyOpen) }
             }
+            if (!focused && onNews != null) Entry("News", Icons.Rounded.RssFeed, onNews)
             if (!focused) Entry("Games", Icons.Rounded.SportsEsports, onGames)
             Entry("Focus", Icons.Rounded.Timer, onFocus)
         }
@@ -577,6 +591,14 @@ private fun HomeMenu(
 }
 
 private fun dockHeight(settings: Settings) = (settings.dockSlot + 14).dp
+
+private fun tilePadding(settings: Settings): Dp = (5 + settings.gap).dp
+
+@Composable
+internal fun tileHeight(settings: Settings): Dp {
+    val label = if (settings.showLabels) with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() } + 6.dp else 0.dp
+    return settings.iconSize.dp + tilePadding(settings) * 2 + label
+}
 
 @Composable
 private fun DrawerHeader(
@@ -595,13 +617,22 @@ private fun DrawerHeader(
     val tint = drawer.tint()
     val centred = settings.drawerSide == DrawerSide.Centre
     val source = remember { MutableInteractionSource() }
-    val surface = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) 0.92f else 1f)
-    val back by animateColorAsState(if (targeted) MaterialTheme.colorScheme.primaryContainer else surface, label = "drawer")
+    val surface = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (LocalWallpaperVisible.current) LocalCardOpacity.current else 1f)
+    val filled = settings.drawerStyle == DrawerStyle.Filled
+    val plain = settings.drawerStyle == DrawerStyle.Plain
+    val rest = when (settings.drawerStyle) {
+        DrawerStyle.Card -> surface
+        DrawerStyle.Plain -> Color.Transparent
+        DrawerStyle.Filled -> tint.copy(alpha = if (LocalWallpaperVisible.current) LocalCardOpacity.current else 1f)
+    }
+    val ink = if (filled) inkOn(tint) else MaterialTheme.colorScheme.onSurface
+    val quiet = if (filled) ink.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val back by animateColorAsState(if (targeted) MaterialTheme.colorScheme.primaryContainer else rest, label = "drawer")
     val chip by animateFloatAsState(if (closed) 0.13f else 0.3f, label = "chip")
     Row(
         modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp)
+            .padding(vertical = settings.gap.dp)
             .pressable(source, 0.97f)
             .clip(MaterialTheme.shapes.medium)
             .background(back)
@@ -614,28 +645,29 @@ private fun DrawerHeader(
     ) {
         if (centred) Box(Modifier.size(40.dp))
         Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp, if (centred) Alignment.CenterHorizontally else Alignment.Start), Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).background(tint.copy(alpha = chip), RoundedCornerShape(11.dp)), Alignment.Center) {
-                GlyphIcon(drawer.shownGlyph, 23.dp, tint, trigger = drawer.collapsed, wait = place * 70, repeatAfter = 7_000)
+            if (!plain) Box(Modifier.size(36.dp).background((if (filled) ink else tint).copy(alpha = chip), RoundedCornerShape((settings.corners * 0.55f).dp)), Alignment.Center) {
+                GlyphIcon(drawer.shownGlyph, 23.dp, if (filled) ink else tint, trigger = drawer.collapsed, wait = place * 70, repeatAfter = 7_000)
             }
             Text(
                 drawer.name,
                 Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (plain) MaterialTheme.colorScheme.onBackground else ink,
+                fontSize = if (plain) 20.sp else TextUnit.Unspecified,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (drawer.locked) Icon(Icons.Rounded.Lock, "Locked", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            if (drawer.locked) Icon(Icons.Rounded.Lock, "Locked", Modifier.size(14.dp), tint = if (filled) ink else MaterialTheme.colorScheme.primary)
         }
         if (settings.showUsage && used >= 60_000 && !centred) {
-            Text(formatDuration(used), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatDuration(used), style = MaterialTheme.typography.bodyMedium, color = quiet)
         }
-        if (!centred) Pop(closed) {
+        if (!centred && !plain) Pop(closed) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                section.apps.take(4).forEach { AppIcon(it, 22.dp, settings.iconPack, settings.iconStyle) }
+                section.apps.take(4).forEach { AppIcon(it, 22.dp, settings.iconPack, settings.iconStyle, tint = if (filled) ink else null) }
             }
         }
-        IconButton(onMenu) { Icon(Icons.Rounded.MoreHoriz, "${drawer.name} options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton(onMenu) { Icon(Icons.Rounded.MoreHoriz, "${drawer.name} options", tint = quiet) }
     }
 }
 
@@ -677,7 +709,7 @@ fun Tile(
                 onClick = { onClick(holder.value?.takeIf { it.isAttached }?.boundsInWindow()) },
             )
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = tilePadding(settings)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -709,7 +741,7 @@ private fun TileLabel(label: String) = Text(
 )
 
 @Composable
-private fun Badge(count: Int, modifier: Modifier = Modifier, size: Dp = 18.dp) {
+internal fun Badge(count: Int, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     Box(modifier.size(size).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) {
         Text(if (count > 9) "9+" else "$count", color = MaterialTheme.colorScheme.onPrimary, fontSize = 10.sp, lineHeight = 10.sp)
     }

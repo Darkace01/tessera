@@ -23,7 +23,8 @@ interface Actions {
 }
 
 val LocalWallpaperVisible = staticCompositionLocalOf { false }
+val LocalCardOpacity = staticCompositionLocalOf { 0.94f }
 
 val LocalActions = staticCompositionLocalOf<Actions> { error("Actions missing") }
 
-enum class Overlay { None, Search, Settings, Focus, Hidden, Dock, All, Usage, Note, Setup, Games }
+enum class Overlay { None, Search, Settings, Focus, Hidden, Dock, All, Usage, Note, Setup, Games, News }

@@ -2,6 +2,7 @@ package dev.tessera.launcher.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import dev.tessera.launcher.feeds.Article
 
 @Serializable
 data class LauncherState(
@@ -22,6 +23,10 @@ data class LauncherState(
     val scores: Map<String, Int> = emptyMap(),
     val assistant: String? = null,
     val asked: List<String> = emptyList(),
+    val looks: List<Look> = emptyList(),
+    val feeds: List<FeedSource> = emptyList(),
+    val readArticles: List<String> = emptyList(),
+    val savedArticles: List<Article> = emptyList(),
 ) {
     val hiddenKeys: Set<String> by lazy { appPrefs.filterValues { it.hidden }.keys }
     val homeDrawers: List<Drawer> by lazy { drawers.filter { it.id != APP_BOX_ID || settings.showAppBox || it.locked } }
@@ -57,6 +62,7 @@ data class AppPrefs(
     val limitMinutes: Int = 0,
     val glyph: Glyph? = null,
     val mark: Mark? = null,
+    val size: TileSize = TileSize.Normal,
 )
 
 @Serializable
@@ -140,9 +146,19 @@ data class Settings(
     val place: Place? = null,
     val swipeDown: SwipeDownAction = SwipeDownAction.Search,
     val doubleTapToLock: Boolean = true,
+    val swipeUp: SwipeUpAction = SwipeUpAction.Apps,
+    val closeOnLeave: Boolean = false,
+    val liveTiles: Boolean = true,
+    val drawerStyle: DrawerStyle = DrawerStyle.Card,
+    val rainbowDrawers: Boolean = false,
+    val corners: Int = 20,
+    val gap: Int = 3,
+    val cardOpacity: Float = 0.94f,
+    val backdropBlur: Int = 0,
 ) {
-    val cellWidth: Int get() = maxOf(iconSize + 28, if (showLabels) 68 else 52)
-    val dockSlot: Int get() = maxOf(iconSize + 8, 48)
+    val cellWidth: Int get() = maxOf(iconSize + 16 + gap * 4, if (showLabels) 68 else 52)
+    val dockIcon: Int get() = iconSize.coerceAtMost(72)
+    val dockSlot: Int get() = maxOf(dockIcon + 8, 48)
 }
 
 @Serializable
@@ -160,11 +176,20 @@ sealed interface Card {
 
     @Serializable
     @SerialName("weather")
-    data class Weather(override val id: String) : Card
+    data class Weather(override val id: String, val design: WeatherDesign = WeatherDesign.Detailed) : Card
 
     @Serializable
     @SerialName("calendar")
-    data class Calendar(override val id: String) : Card
+    data class Calendar(
+        override val id: String,
+        val design: CalendarDesign = CalendarDesign.List,
+        val colour: EventColour = EventColour.Primary,
+        val custom: Int? = null,
+    ) : Card
+
+    @Serializable
+    @SerialName("news")
+    data class News(override val id: String) : Card
 
     @Serializable
     @SerialName("media")
